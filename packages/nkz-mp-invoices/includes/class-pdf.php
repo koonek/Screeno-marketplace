@@ -307,7 +307,9 @@ final class Pdf {
 		// s IČO – „Faktura" by byla zavádějící, proto neutrální název.
 		$has_ico = trim( (string) ( $d['issuer']['ico'] ?? '' ) ) !== '';
 
-		if ( $credit ) {
+		if ( $credit && ! empty( $d['storno_of'] ) ) {
+			$big   = $payer ? 'Opravný<br>daňový doklad' : 'Opravný<br>doklad';
+		} elseif ( $credit ) {
 			$big   = $payer ? 'Opravný<br>daňový doklad' : ( $has_ico ? 'Dobropis' : 'Opravný doklad<br>o prodeji' );
 		} else {
 			$big   = $payer ? 'Faktura –<br>daňový doklad' : ( $has_ico ? 'Faktura' : 'Doklad<br>o prodeji' );
@@ -338,13 +340,18 @@ final class Pdf {
 		$h .= '</tr></table>';
 
 		$h .= self::items( $d, true );
-		$h .= '<div class="total"><span>' . ( $credit ? 'celkem k vrácení' : 'celkem' ) . '</span>&nbsp; ' . self::money( abs( (float) $d['total'] ), $cur ) . '</div>';
+		$h .= '<div class="total"><span>' . ( $credit && empty( $d['storno_of'] ) ? 'celkem k vrácení' : 'celkem' ) . '</span>&nbsp; ' . self::money( abs( (float) $d['total'] ), $cur ) . '</div>';
 
 		if ( ! $credit ) {
 			$h .= self::paid( $d, (string) ( $d['order_number'] ?? '' ) !== '' ? 'Objednávka ' . self::e( $d['order_number'] ) . ' uhrazena: ' : 'Uhrazeno ' );
 		}
 		if ( $commission ) {
 			$h .= '<p class="foot">Provize za zprostředkování prodeje na platformě Art of život za uvedené objednávky, stržená z výplat tržeb prodejci (započtení).' . ( $payer ? '' : ' Dodavatel není plátcem DPH, cena je konečná.' ) . '</p>';
+		}
+		if ( ! empty( $d['storno_of'] ) ) {
+			$h .= '<p class="foot">Ruší doklad č. ' . self::e( $d['storno_of'] ) . ' vystavený s nesprávnými údaji prodávajícího' . ( ! empty( $d['replaced_with'] ) ? '; nahrazuje ho doklad č. ' . self::e( $d['replaced_with'] ) : '' ) . '. Na platbě se nic nemění.</p>';
+		} elseif ( ! empty( $d['replaces'] ) ) {
+			$h .= '<p class="foot">Nahrazuje doklad č. ' . self::e( $d['replaces'] ) . ' (opravené údaje prodávajícího).</p>';
 		}
 		if ( ! empty( $d['on_behalf'] ) ) {
 			$h .= '<p class="foot">Doklad vystavil provozovatel platformy Art of život jménem a na účet dodavatele na základě jeho zmocnění.</p>';
