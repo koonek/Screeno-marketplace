@@ -173,14 +173,14 @@ final class ShopFilters {
 		if ( ! $current instanceof \WP_Term && class_exists( GiftGuide::class ) ) {
 			$gid = (int) get_option( GiftGuide::PAGE_FLAG, 0 );
 			if ( $gid > 0 && get_post_status( $gid ) === 'publish' ) {
-				printf( '<li><a class="is-gift" href="%s">%s</a></li>', esc_url( GiftGuide::page_url() ), esc_html__( 'Tipy na dárky', 'nkz-mp-storefront' ) );
+				printf( '<li class="nkzmp-catpills__gift"><a class="is-gift" href="%s">%s</a></li>', esc_url( GiftGuide::page_url() ), esc_html__( 'Tipy na dárky', 'nkz-mp-storefront' ) );
 			}
 		}
 		// Dárkový poukaz – jinak zapadne v kategorii „Ostatní".
 		if ( ! $current instanceof \WP_Term && class_exists( Voucher::class ) ) {
 			$vurl = Voucher::product_url();
 			if ( $vurl !== '' ) {
-				printf( '<li><a class="is-voucher" href="%s">%s</a></li>', esc_url( $vurl ), esc_html__( 'Dárkový poukaz', 'nkz-mp-storefront' ) );
+				printf( '<li class="nkzmp-catpills__gift"><a class="is-voucher" href="%s">%s</a></li>', esc_url( $vurl ), esc_html__( 'Dárkový poukaz', 'nkz-mp-storefront' ) );
 			}
 		}
 		echo '</ul></nav>';
@@ -203,6 +203,8 @@ final class ShopFilters {
 		.nkzmp-catpills ul{flex-wrap:nowrap;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
 		.nkzmp-catpills ul::-webkit-scrollbar{display:none}
 		.nkzmp-catpills li{flex:0 0 auto;scroll-snap-align:start}
+		/* Na mobilu by se dárky schovaly na konec řady za posouvání – dát je dopředu. */
+		.nkzmp-catpills li.nkzmp-catpills__gift{order:-1}
 		html body .nkzmp-catpills a{padding:9px 16px;font-size:14px}
 		}
 		</style>';
@@ -836,22 +838,46 @@ final class ShopFilters {
 	 * na stránce Dárky). Klient chtěl volbu přímo ve filtru pod kategoriemi.
 	 */
 	private function render_gift( bool $on ): void {
-		if ( ! class_exists( GiftGuide::class ) || ! taxonomy_exists( 'product_tag' ) ) {
+		// Oddíl „Dárky" pod kategoriemi (klient: v panelu filtrů na mobilu
+		// je to vidět líp než tlačítka v řadě kategorií nahoře).
+		$links = [];
+		if ( class_exists( GiftGuide::class ) ) {
+			$gid = (int) get_option( GiftGuide::PAGE_FLAG, 0 );
+			if ( $gid > 0 && get_post_status( $gid ) === 'publish' ) {
+				$links[] = [ GiftGuide::page_url(), __( 'Tipy na dárky', 'nkz-mp-storefront' ) ];
+			}
+		}
+		if ( class_exists( Voucher::class ) && Voucher::product_url() !== '' ) {
+			$links[] = [ Voucher::product_url(), __( 'Dárkový poukaz', 'nkz-mp-storefront' ) ];
+		}
+		// Filtr „jen tipy na dárek" – jen když nějaký produkt má štítek.
+		$tag  = ( class_exists( GiftGuide::class ) && taxonomy_exists( 'product_tag' ) ) ? get_term_by( 'slug', GiftGuide::TAG, 'product_tag' ) : null;
+		$with_filter = $tag instanceof \WP_Term && (int) $tag->count > 0;
+		if ( ! $links && ! $with_filter ) {
 			return;
 		}
-		$t = get_term_by( 'slug', GiftGuide::TAG, 'product_tag' );
-		if ( ! $t instanceof \WP_Term || (int) $t->count < 1 ) {
-			return;
+		echo '<fieldset class="nkzmp-filters__group nkzmp-filters__gift" data-nkzmp-group="gift">';
+		echo '<legend>' . esc_html__( 'Dárky', 'nkz-mp-storefront' ) . '</legend>';
+		if ( $with_filter ) {
+			printf(
+				'<label class="nkzmp-filters__switch"><input type="checkbox" name="gift" value="1"%1$s> <span>%2$s</span></label>',
+				$on ? ' checked' : '',
+				esc_html__( 'Jen tipy na dárek', 'nkz-mp-storefront' )
+			);
 		}
-		echo '<fieldset class="nkzmp-filters__group nkzmp-filters__stock nkzmp-filters__gift" data-nkzmp-group="gift">';
-		echo '<legend>' . esc_html__( 'Tipy na dárky', 'nkz-mp-storefront' ) . '</legend>';
-		printf(
-			'<label class="nkzmp-filters__switch"><input type="checkbox" name="gift" value="1"%1$s> <span>%2$s</span></label>',
-			$on ? ' checked' : '',
-			esc_html__( 'Tipy na dárky', 'nkz-mp-storefront' )
-		);
+		if ( $links ) {
+			echo '<ul class="nkzmp-filters__giftlinks">';
+			foreach ( $links as [ $url, $label ] ) {
+				printf( '<li><a href="%s">%s <span aria-hidden="true">→</span></a></li>', esc_url( $url ), esc_html( $label ) );
+			}
+			echo '</ul>';
+		}
 		echo '</fieldset>';
-		echo '<style>html body .nkzmp-shop-layout.is-bar .nkzmp-filters__gift legend{display:none!important}</style>';
+		echo '<style>
+		.nkzmp-filters__giftlinks{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+		html body .nkzmp-filters__giftlinks a{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-radius:12px;background:#f1f5ff;color:#0060FF;-webkit-text-fill-color:#0060FF;font-weight:600;font-size:15px;text-decoration:none!important}
+		html body .nkzmp-filters__giftlinks a:hover{background:#0060FF;color:#fff;-webkit-text-fill-color:#fff}
+		</style>';
 	}
 
 	private function render_stock( bool $on ): void {
