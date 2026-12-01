@@ -155,7 +155,7 @@ final class LatestProducts {
 					continue;
 				}
 				if ( $vid > 0 ) {
-					$visible[ $vid ] ??= ShopFilters::vendor_visible( $vid );
+					$visible[ $vid ] ??= ! HiddenVendors::is_hidden( $vid );
 					if ( ! $visible[ $vid ] ) {
 						continue;
 					}

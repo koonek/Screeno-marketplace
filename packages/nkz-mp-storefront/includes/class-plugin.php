@@ -46,6 +46,7 @@ final class Plugin {
 		ShopDiscovery::instance()->init();
 		Shortcodes::instance()->init();
 		LatestProducts::instance()->init();
+		HiddenVendors::instance()->init();
 		ProductReadmore::instance()->init();
 		TextNormalize::instance()->init();
 
