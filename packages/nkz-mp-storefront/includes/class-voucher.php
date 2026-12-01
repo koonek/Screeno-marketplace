@@ -94,6 +94,9 @@ final class Voucher {
 		foreach ( [ 'save_post_shop_coupon', 'trashed_post', 'deleted_post', 'untrashed_post' ] as $h ) {
 			add_action( $h, static function () { delete_transient( 'nkzmp_has_coupons' ); } );
 		}
+		foreach ( [ 'save_post_product', 'trashed_post', 'deleted_post', 'untrashed_post' ] as $h ) {
+			add_action( $h, static function () { delete_transient( 'nkzmp_voucher_product_url' ); } );
+		}
 		add_filter( 'woocommerce_email_heading_customer_completed_order', [ $this, 'email_heading' ], 20, 2 );
 		add_filter( 'woocommerce_email_subject_customer_completed_order', [ $this, 'email_subject' ], 20, 2 );
 		add_action( 'woocommerce_order_status_processing', [ $this, 'on_paid' ], 1 );
@@ -851,6 +854,24 @@ final class Voucher {
 			}
 		}
 		return $has === 'yes';
+	}
+
+	/** Odkaz na (první) publikovaný produkt dárkového poukazu, '' když není. */
+	public static function product_url(): string {
+		$url = get_transient( 'nkzmp_voucher_product_url' );
+		if ( $url === false ) {
+			$ids = get_posts( [
+				'post_type'      => 'product',
+				'post_status'    => 'publish',
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				'meta_key'       => self::PRODUCT_META, // phpcs:ignore WordPress.DB.SlowDBQuery
+				'meta_value'     => 'yes', // phpcs:ignore WordPress.DB.SlowDBQuery
+			] );
+			$url = $ids ? (string) get_permalink( (int) $ids[0] ) : '';
+			set_transient( 'nkzmp_voucher_product_url', $url, HOUR_IN_SECONDS );
+		}
+		return (string) $url;
 	}
 
 	/** Obsahuje objednávka jen dárkové poukazy (nic k odeslání)? */

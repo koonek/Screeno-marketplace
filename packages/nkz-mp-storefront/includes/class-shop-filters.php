@@ -176,6 +176,13 @@ final class ShopFilters {
 				printf( '<li><a class="is-gift" href="%s">%s</a></li>', esc_url( GiftGuide::page_url() ), esc_html__( 'Tipy na dárky', 'nkz-mp-storefront' ) );
 			}
 		}
+		// Dárkový poukaz – jinak zapadne v kategorii „Ostatní".
+		if ( ! $current instanceof \WP_Term && class_exists( Voucher::class ) ) {
+			$vurl = Voucher::product_url();
+			if ( $vurl !== '' ) {
+				printf( '<li><a class="is-voucher" href="%s">%s</a></li>', esc_url( $vurl ), esc_html__( 'Dárkový poukaz', 'nkz-mp-storefront' ) );
+			}
+		}
 		echo '</ul></nav>';
 		echo '<style>
 		.nkzmp-catpills{margin:0 0 20px}
@@ -183,6 +190,8 @@ final class ShopFilters {
 		html body .nkzmp-catpills a{display:inline-flex;align-items:center;padding:10px 18px;border-radius:999px;background:#f1f2f4;color:#111;-webkit-text-fill-color:#111;font-weight:600;font-size:15px;line-height:1.2;text-decoration:none!important;white-space:nowrap;transition:background .15s,color .15s}
 		html body .nkzmp-catpills a:hover{background:#e3e8f5;color:#0060FF;-webkit-text-fill-color:#0060FF}
 		html body .nkzmp-catpills a.is-active{background:#0060FF;color:#fff;-webkit-text-fill-color:#fff}
+		html body .nkzmp-catpills a.is-voucher{background:#0060FF;color:#fff;-webkit-text-fill-color:#fff}
+		html body .nkzmp-catpills a.is-voucher:hover{background:#004fd1;color:#fff;-webkit-text-fill-color:#fff}
 		html body .nkzmp-catpills a.is-gift{background:#fff;border:1.5px solid #0060FF;color:#0060FF;-webkit-text-fill-color:#0060FF}
 		html body .nkzmp-catpills a.is-gift:hover{background:#0060FF;color:#fff;-webkit-text-fill-color:#fff}
 		html body .nkzmp-catpills a.is-back{background:#fff;border:1.5px solid #d5dbe6;color:#111;-webkit-text-fill-color:#111}
