@@ -21,6 +21,34 @@ final class Settings {
 
 	public function init(): void {
 		add_action( 'admin_init', [ $this, 'register' ] );
+		// Záložka „Obchod" v NKZ Marketplace → Nastavení. Vlastní podstránka
+		// se dřív registrovala až v admin_init (po admin_menu), takže se
+		// v menu nikdy neukázala.
+		add_filter( 'nkzmp/v1/admin/settings/tabs', [ $this, 'register_tab' ] );
+		add_action( 'admin_menu', [ $this, 'register_page' ], 99 );
+	}
+
+	public function register_tab( array $tabs ): array {
+		$tabs[] = [
+			'id'       => 'storefront',
+			'label'    => __( 'Obchod', 'nkz-mp-storefront' ),
+			'priority' => 15,
+			'render'   => [ $this, 'render_panel' ],
+		];
+		return $tabs;
+	}
+
+	/** Skrytá podstránka – jen kvůli starým odkazům (admin.php?page=nkz-mp-storefront). */
+	public function register_page(): void {
+		add_submenu_page( 'options.php', __( 'Storefront', 'nkz-mp-storefront' ), __( 'Storefront', 'nkz-mp-storefront' ), 'manage_woocommerce', 'nkz-mp-storefront', [ $this, 'render_page' ] );
+	}
+
+	public function render_panel(): void {
+		echo '<form method="post" action="options.php">';
+		settings_fields( 'nkzmp_storefront' );
+		do_settings_sections( 'nkzmp_storefront' );
+		submit_button();
+		echo '</form>';
 	}
 
 	public static function get(): array {
@@ -78,17 +106,6 @@ final class Settings {
 			);
 		}
 
-		add_action( 'admin_menu', function () {
-			$parent = defined( 'NKZMP_ADMIN_MENU_SLUG' ) ? NKZMP_ADMIN_MENU_SLUG : 'woocommerce';
-			add_submenu_page(
-				$parent,
-				__( 'Storefront', 'nkz-mp-storefront' ),
-				__( 'Storefront', 'nkz-mp-storefront' ),
-				'manage_woocommerce',
-				'nkz-mp-storefront',
-				[ $this, 'render_page' ]
-			);
-		} );
 	}
 
 	public function render_page(): void {
