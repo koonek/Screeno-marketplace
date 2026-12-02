@@ -49,6 +49,11 @@ final class ShopFilters {
 		// čeho by se řadilo (hodnocení se na webu ani nesbírá).
 		add_filter( 'woocommerce_catalog_orderby', [ $this, 'orderby_options' ], 20 );
 		add_filter( 'woocommerce_default_catalog_orderby', [ $this, 'default_orderby' ], 20 );
+		// „Nejoblíbenější": stejný princip jako řazení podle ceny ve WooCommerce
+		// (vlastní ORDER BY v posts_clauses) – funguje v hlavním výpisu,
+		// v Elementor / shortcode výpisech i v AJAX filtrech.
+		add_filter( 'woocommerce_get_catalog_ordering_args', [ $this, 'favorites_catalog_args' ], 20, 2 );
+		add_filter( 'posts_clauses', [ $this, 'favorites_clauses' ], 20, 2 );
 
 		// Enqueue JS na shop/kategorie.
 		add_action( 'wp_enqueue_scripts', [ $this, 'enqueue' ], 20 );
@@ -893,34 +898,38 @@ final class ShopFilters {
 	/* ───────────────────────── Query aplikace ───────────────────────── */
 
 	/**
-	 * Řazení „Nejoblíbenější" – podle počtu srdíček (ProductStats), při
-	 * shodě novější první. Produkty bez srdíček zůstávají ve výpisu (na
-	 * konci) – proto pojmenovaná podmínka EXISTS / NOT EXISTS, ne meta_key.
-	 *
-	 * @param array $args WP_Query argumenty
+	 * @param array  $args
+	 * @param string $orderby
 	 */
-	private static function favorites_order( array $args ): array {
-		$meta   = (array) ( $args['meta_query'] ?? [] );
-		$meta[] = [
-			'relation'  => 'OR',
-			'nkzmp_fav' => [ 'key' => '_nkzmp_fav_count', 'compare' => 'EXISTS', 'type' => 'NUMERIC' ],
-			[ 'key' => '_nkzmp_fav_count', 'compare' => 'NOT EXISTS' ],
-		];
-		$args['meta_query'] = $meta; // phpcs:ignore WordPress.DB.SlowDBQuery
-		$args['orderby']    = [ 'nkzmp_fav' => 'DESC', 'date' => 'DESC' ];
-		unset( $args['meta_key'], $args['order'] );
+	public function favorites_catalog_args( $args, $orderby = '' ): array {
+		$args = (array) $args;
+		if ( strtolower( (string) $orderby ) === 'favorites' ) {
+			$args['orderby']  = 'nkzmp_fav';
+			$args['order']    = 'DESC';
+			$args['meta_key'] = '';
+		}
 		return $args;
 	}
 
-	public function apply_to_query( \WP_Query $q ): void {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( isset( $_GET['orderby'] ) && sanitize_key( wp_unslash( $_GET['orderby'] ) ) === 'favorites' ) {
-			$fav = self::favorites_order( [ 'meta_query' => (array) $q->get( 'meta_query' ) ] );
-			$q->set( 'meta_query', $fav['meta_query'] );
-			$q->set( 'orderby', $fav['orderby'] );
-			$q->set( 'meta_key', '' );
-			$q->set( 'order', '' );
+	/**
+	 * ORDER BY počet srdíček (meta _nkzmp_fav_count), při shodě novější.
+	 * LEFT JOIN, aby produkty bez srdíček zůstaly ve výpisu (na konci).
+	 *
+	 * @param array     $clauses
+	 * @param \WP_Query $q
+	 */
+	public function favorites_clauses( $clauses, $q ): array {
+		$clauses = (array) $clauses;
+		if ( ! $q instanceof \WP_Query || $q->get( 'orderby' ) !== 'nkzmp_fav' ) {
+			return $clauses;
 		}
+		global $wpdb;
+		$clauses['join']   .= " LEFT JOIN {$wpdb->postmeta} nkzmp_fav ON ( nkzmp_fav.post_id = {$wpdb->posts}.ID AND nkzmp_fav.meta_key = '_nkzmp_fav_count' )";
+		$clauses['orderby'] = "CAST( COALESCE( nkzmp_fav.meta_value, '0' ) AS UNSIGNED ) DESC, {$wpdb->posts}.post_date DESC, {$wpdb->posts}.ID DESC";
+		return $clauses;
+	}
+
+	public function apply_to_query( \WP_Query $q ): void {
 		// fires jen pro hlavní product query (woocommerce_product_query).
 		$filters = self::read_filters( $_GET ); // phpcs:ignore WordPress.Security.NonceVerification
 		$clauses = self::build_clauses( $filters );
@@ -985,9 +994,6 @@ final class ShopFilters {
 			$args['post__in'] = $ids ?: [ 0 ];
 		}
 		$args = array_merge( $args, self::ordering_args( $orderby ) );
-		if ( $orderby === 'favorites' ) {
-			$args = self::favorites_order( $args );
-		}
 
 		// Skryté produkty (catalog visibility) vyřadit jako WC.
 		$args['tax_query']   = $args['tax_query'] ?? [];
@@ -1257,6 +1263,8 @@ final class ShopFilters {
 				return [ 'orderby' => 'meta_value_num', 'meta_key' => '_price', 'order' => 'DESC' ];
 			case 'date':
 				return [ 'orderby' => 'date', 'order' => 'DESC' ];
+			case 'favorites':
+				return [ 'orderby' => 'nkzmp_fav', 'order' => 'DESC' ];
 			case 'popularity':
 				return [ 'orderby' => 'meta_value_num', 'meta_key' => 'total_sales', 'order' => 'DESC' ];
 			case 'rating':
