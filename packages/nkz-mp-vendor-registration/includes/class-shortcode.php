@@ -110,12 +110,16 @@ final class Shortcode {
 	 * Cena se cte z billing modulu, % z stripe split modulu (default_fee_percent).
 	 */
 	private static function render_steps_intro(): void {
-		$amount  = 0;
-		$percent = 0.0;
+		$amount      = 0;
+		$amount_year = 0;
+		$percent     = 0.0;
 		if ( class_exists( \NKZMP\Billing\Settings::class ) ) {
 			$bs = \NKZMP\Billing\Settings::get();
-			$amount = (int) ( $bs['amount'] ?? 0 );
+			$amount      = (int) ( $bs['amount'] ?? 0 );
+			$amount_year = max( 0, (int) ( $bs['amount_year'] ?? 0 ) );
 		}
+		$amount_year = (int) apply_filters( 'nkzmp/v1/registration/steps/amount_year', $amount_year );
+		$free_months = ( $amount > 0 && $amount_year > 0 ) ? max( 0, 12 - (int) ceil( $amount_year / $amount ) ) : 0;
 		if ( class_exists( \NKVSVS\Plugin::class ) ) {
 			$ss = \NKVSVS\Plugin::settings();
 			$percent = (float) ( $ss['default_fee_percent'] ?? 0 );

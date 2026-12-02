@@ -70,7 +70,7 @@ final class VendorMetaBox {
 			<?php
 			printf(
 				/* translators: %s = globální částka */
-				esc_html__( 'Nech prázdné pro globální částku (%s). Vyplněním přebiješ cenu jen pro tohoto prodejce.', 'nkz-mp-vendor-billing' ),
+				esc_html__( 'Nech prázdné pro globální částku (%s). Vyplněním přebiješ cenu jen pro tohoto prodejce; roční cena pak bude 10× měsíční.', 'nkz-mp-vendor-billing' ),
 				esc_html( number_format( $global, 0, ',', ' ' ) . ' ' . $currency )
 			);
 			?>

@@ -4,9 +4,13 @@
  *
  * Dostupne promenne:
  *   int    $amount        – mesicni clenstvi v CZK (z billing modulu)
+ *   int    $amount_year   – rocni clenstvi v CZK (0 = nenabizi se)
+ *   int    $free_months   – kolik mesicu zdarma dava rocni platba
  *   string $percent_str   – % provize z prodeje (z stripe split modulu, formatovane)
  *
  * @var int    $amount
+ * @var int    $amount_year
+ * @var int    $free_months
  * @var string $percent_str
  */
 defined( 'ABSPATH' ) || exit;
@@ -26,6 +30,9 @@ defined( 'ABSPATH' ) || exit;
 .nkzmp-steps__card--accent .nkzmp-steps__desc{color:rgba(255,255,255,0.92);}
 .nkzmp-steps__price-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 12px;margin-top:8px;}
 .nkzmp-steps__price-meta{font-size:13px;opacity:0.85;line-height:1.4;}
+.nkzmp-steps__year{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:-4px 0 0;font-size:14px;line-height:1.4;color:#fff;}
+.nkzmp-steps__year strong{font-weight:700;}
+.nkzmp-steps__year span{display:inline-block;padding:3px 10px;border-radius:999px;background:#fff;color:var(--nkzmp-color-accent,#0060FF);font-size:12px;font-weight:600;}
 @media (max-width:880px){.nkzmp-steps{grid-template-columns:1fr;gap:16px;}.nkzmp-steps__price{font-size:22px;}}
 .nkzmp-benefits{margin:0 0 40px;padding:28px 32px;border-radius:12px;background:rgba(0,96,255,0.06);}
 .nkzmp-benefits__title{margin:0 0 16px;font-size:20px;line-height:1.25;font-weight:700;color:#111;}
@@ -61,10 +68,22 @@ defined( 'ABSPATH' ) || exit;
 				?>
 			</div>
 		</div>
+		<?php if ( ! empty( $amount_year ) ) : ?>
+			<p class="nkzmp-steps__year">
+				<?php
+				/* translators: %s = roční částka */
+				printf( esc_html__( 'nebo %s ročně', 'nkz-mp-vendor-registration' ), '<strong>' . esc_html( number_format( (int) $amount_year, 0, ',', ' ' ) ) . '&nbsp;Kč</strong>' );
+				if ( ! empty( $free_months ) ) {
+					/* translators: %d = počet měsíců */
+					echo ' <span>' . esc_html( sprintf( _n( '%d měsíc zdarma', '%d měsíce zdarma', (int) $free_months, 'nkz-mp-vendor-registration' ), (int) $free_months ) ) . '</span>';
+				}
+				?>
+			</p>
+		<?php endif; ?>
 		<p class="nkzmp-steps__desc">
 			<?php
 			/* translators: %s = percento */
-			printf( esc_html__( 'K měsíčnímu členství platíš %s %% provize z každého prodeje. Žádné skryté poplatky, zrušit můžeš kdykoli.', 'nkz-mp-vendor-registration' ), esc_html( $percent_str ) );
+			printf( esc_html__( 'K členství platíš %s %% provize z každého prodeje. Žádné skryté poplatky, měsíční členství zrušíš kdykoli.', 'nkz-mp-vendor-registration' ), esc_html( $percent_str ) );
 			?>
 		</p>
 	</article>
