@@ -744,9 +744,9 @@ final class ShopFilters {
 		// Bez „oblíbenosti" a „hodnocení"; výchozí jsou Novinky (obchod
 		// postupně přibývá), takže ruční „Výchozí třídění" taky pryč.
 		unset( $options['popularity'], $options['rating'], $options['menu_order'] );
-		$out = [ 'date' => __( 'Novinky', 'nkz-mp-storefront' ) ];
+		$out = [ 'date' => __( 'Novinky', 'nkz-mp-storefront' ), 'favorites' => __( 'Nejoblíbenější', 'nkz-mp-storefront' ) ];
 		foreach ( $options as $k => $label ) {
-			if ( $k !== 'date' ) {
+			if ( $k !== 'date' && $k !== 'favorites' ) {
 				$out[ $k ] = $label;
 			}
 		}
@@ -892,7 +892,35 @@ final class ShopFilters {
 
 	/* ───────────────────────── Query aplikace ───────────────────────── */
 
+	/**
+	 * Řazení „Nejoblíbenější" – podle počtu srdíček (ProductStats), při
+	 * shodě novější první. Produkty bez srdíček zůstávají ve výpisu (na
+	 * konci) – proto pojmenovaná podmínka EXISTS / NOT EXISTS, ne meta_key.
+	 *
+	 * @param array $args WP_Query argumenty
+	 */
+	private static function favorites_order( array $args ): array {
+		$meta   = (array) ( $args['meta_query'] ?? [] );
+		$meta[] = [
+			'relation'  => 'OR',
+			'nkzmp_fav' => [ 'key' => '_nkzmp_fav_count', 'compare' => 'EXISTS', 'type' => 'NUMERIC' ],
+			[ 'key' => '_nkzmp_fav_count', 'compare' => 'NOT EXISTS' ],
+		];
+		$args['meta_query'] = $meta; // phpcs:ignore WordPress.DB.SlowDBQuery
+		$args['orderby']    = [ 'nkzmp_fav' => 'DESC', 'date' => 'DESC' ];
+		unset( $args['meta_key'], $args['order'] );
+		return $args;
+	}
+
 	public function apply_to_query( \WP_Query $q ): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( isset( $_GET['orderby'] ) && sanitize_key( wp_unslash( $_GET['orderby'] ) ) === 'favorites' ) {
+			$fav = self::favorites_order( [ 'meta_query' => (array) $q->get( 'meta_query' ) ] );
+			$q->set( 'meta_query', $fav['meta_query'] );
+			$q->set( 'orderby', $fav['orderby'] );
+			$q->set( 'meta_key', '' );
+			$q->set( 'order', '' );
+		}
 		// fires jen pro hlavní product query (woocommerce_product_query).
 		$filters = self::read_filters( $_GET ); // phpcs:ignore WordPress.Security.NonceVerification
 		$clauses = self::build_clauses( $filters );
@@ -957,6 +985,9 @@ final class ShopFilters {
 			$args['post__in'] = $ids ?: [ 0 ];
 		}
 		$args = array_merge( $args, self::ordering_args( $orderby ) );
+		if ( $orderby === 'favorites' ) {
+			$args = self::favorites_order( $args );
+		}
 
 		// Skryté produkty (catalog visibility) vyřadit jako WC.
 		$args['tax_query']   = $args['tax_query'] ?? [];
