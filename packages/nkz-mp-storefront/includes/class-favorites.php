@@ -283,13 +283,19 @@ final class Favorites {
 				if (i === -1) { favs.unshift(id); toast(C.t.added, true); track('add_to_wishlist', { item_id: id }); }
 				else { favs.splice(i, 1); toast(C.t.removed, false); track('remove_from_wishlist', { item_id: id }); }
 				save(favs); paint();
-				// Počet srdíček u produktu hned +1 / −1 (všechna tlačítka produktu).
+				var liked = [];
+				try { liked = JSON.parse(localStorage.getItem('nkzmp_liked') || '[]'); } catch (x) {}
+				// Počet srdíček u produktu hned +1 (všechna tlačítka produktu).
 				document.querySelectorAll('[data-nkzmp-fav="' + id + '"]').forEach(function (btn) {
 					var em = btn.querySelector('[data-nkzmp-fav-n]');
 					if (!em) { return; }
-					var n = Math.max(0, (parseInt(em.textContent, 10) || 0) + (i === -1 ? 1 : -1));
-					em.textContent = n; em.hidden = n === 0; btn.classList.toggle('has-count', n > 0);
+					// Počítá „komu se líbilo": jen první přidání v tomto prohlížeči
+					// číslo zvýší, odebrání ho nesnižuje (stejně jako na serveru).
+					if (i !== -1 || liked.indexOf(id) !== -1) { return; }
+					var n = (parseInt(em.textContent, 10) || 0) + 1;
+					em.textContent = n; em.hidden = false; btn.classList.add('has-count');
 				});
+				if (i === -1 && liked.indexOf(id) === -1) { liked.push(id); try { localStorage.setItem('nkzmp_liked', JSON.stringify(liked.slice(-500))); } catch (x) {} }
 				// Počet „v oblíbených" u produktu (modul Statistiky).
 				try { document.dispatchEvent(new CustomEvent('nkzmp:fav', { detail: { id: id, on: i === -1 } })); } catch (x) {}
 				if (C.loggedIn && window.fetch) { post('nkzmp_fav_sync', { nonce: C.nonce, ids: JSON.stringify(favs) }).catch(function () {}); }

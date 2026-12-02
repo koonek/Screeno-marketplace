@@ -199,10 +199,12 @@ final class ProductStats {
 				set_transient( $key, 1, DAY_IN_SECONDS );
 				self::add_view( $pid );
 			}
-		} elseif ( get_transient( $key ) !== $ev ) {
-			set_transient( $key, $ev, 60 * DAY_IN_SECONDS );
-			$n = self::favs( $pid ) + ( $ev === 'fav' ? 1 : -1 );
-			update_post_meta( $pid, self::FAVS_META, max( 0, $n ) );
+		} elseif ( $ev === 'fav' && ! get_transient( $key ) ) {
+			// „Líbí se N lidem": počet lidí, kterým se produkt kdy líbil.
+			// Odebrání z oblíbených číslo nesnižuje; od jedné adresy se
+			// srdíčko započítá jen jednou (opakované přidání nic nepřičte).
+			set_transient( $key, 'fav', YEAR_IN_SECONDS );
+			update_post_meta( $pid, self::FAVS_META, self::favs( $pid ) + 1 );
 		}
 		return true;
 	}
@@ -292,7 +294,7 @@ final class ProductStats {
 			'<p class="nkzmp-favs-public" style="display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:14px;color:#0060FF;"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.1 0 3.6 1.2 5.2 3 1.6-1.8 3.1-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z" fill="currentColor"/></svg>%s</p>',
 			esc_html( sprintf(
 				/* translators: %d: počet lidí (vždy 5 a víc) */
-				_n( 'V oblíbených u %d člověka', 'V oblíbených u %d lidí', $n, 'nkz-mp-storefront' ),
+				_n( 'Líbí se %d člověku', 'Líbí se %d lidem', $n, 'nkz-mp-storefront' ),
 				$n
 			) )
 		);
@@ -307,7 +309,7 @@ final class ProductStats {
 		printf(
 			'<div class="nkzmp-vd-card-stats" style="display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0 0;font-size:13px;color:#555;"><span title="%4$s">👁 %1$s</span><span>♡ %2$s</span><span>%3$s</span></div>',
 			esc_html( sprintf( /* translators: %d: počet */ __( '%d zobrazení', 'nkz-mp-storefront' ), self::views( $id ) ) ),
-			esc_html( sprintf( /* translators: %d: počet */ __( '%d v oblíbených', 'nkz-mp-storefront' ), self::favs( $id ) ) ),
+			esc_html( sprintf( /* translators: %d: počet */ __( '%d srdíček', 'nkz-mp-storefront' ), self::favs( $id ) ) ),
 			esc_html( sprintf( /* translators: %d: počet */ __( '%d× prodáno', 'nkz-mp-storefront' ), self::sold( $id ) ) ),
 			esc_attr__( 'Zobrazení detailu produktu za posledních 30 dní', 'nkz-mp-storefront' )
 		);
@@ -350,13 +352,13 @@ final class ProductStats {
 			'<p class="nkzmp-vd-meta" style="margin:0 0 10px;">%s</p>',
 			esc_html( sprintf(
 				/* translators: 1: zobrazení, 2: oblíbené */
-				__( '%1$d zobrazení detailu produktů · %2$d× v oblíbených', 'nkz-mp-storefront' ),
+				__( '%1$d zobrazení detailu produktů · %2$d srdíček', 'nkz-mp-storefront' ),
 				$views,
 				$favs
 			) )
 		);
 		if ( $top ) {
-			echo '<table class="nkzmp-vd-table"><thead><tr><th>' . esc_html__( 'Nejprohlíženější', 'nkz-mp-storefront' ) . '</th><th class="col-num">' . esc_html__( 'Zobrazení', 'nkz-mp-storefront' ) . '</th><th class="col-num">' . esc_html__( 'Oblíbené', 'nkz-mp-storefront' ) . '</th><th class="col-num">' . esc_html__( 'Prodáno', 'nkz-mp-storefront' ) . '</th></tr></thead><tbody>';
+			echo '<table class="nkzmp-vd-table"><thead><tr><th>' . esc_html__( 'Nejprohlíženější', 'nkz-mp-storefront' ) . '</th><th class="col-num">' . esc_html__( 'Zobrazení', 'nkz-mp-storefront' ) . '</th><th class="col-num">' . esc_html__( 'Srdíčka', 'nkz-mp-storefront' ) . '</th><th class="col-num">' . esc_html__( 'Prodáno', 'nkz-mp-storefront' ) . '</th></tr></thead><tbody>';
 			foreach ( $top as $r ) {
 				printf(
 					'<tr><td><a href="%s" target="_blank">%s</a></td><td class="col-num">%d</td><td class="col-num">%d</td><td class="col-num">%d</td></tr>',
