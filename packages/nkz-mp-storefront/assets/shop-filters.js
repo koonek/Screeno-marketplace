@@ -316,10 +316,20 @@
 	   historii jen přepisují (replace). */
 	// Adresa, které odpovídá zobrazený obsah (mění se s každým AJAXem).
 	var shownUrl = window.location.pathname + window.location.search;
+	// Základ adresy výpisu. Výsledky hledání z hlavičky (/?s=…) leží na
+	// adrese úvodní stránky – další stránky a filtry ale musí jít na obchod
+	// (action formuláře), jinak /page/2/ ukáže úvod místo produktů.
+	function listPath() {
+		var path = window.location.pathname;
+		if ( new URLSearchParams( window.location.search ).has( 's' ) ) {
+			try { path = new URL( form.getAttribute( 'action' ) || '/', window.location.href ).pathname; } catch ( e ) {}
+		}
+		return path.replace( /\/page\/\d+\/?$/, '/' ).replace( /\/?$/, '/' );
+	}
 	// Adresa výpisu: stránka jako /page/N/ (?paged=N web nezobrazí správně).
 	function urlFor( data ) {
 		var qs   = toQuery( Object.assign( {}, data, { paged: 1 } ) );
-		var path = window.location.pathname.replace( /\/page\/\d+\/?$/, '/' ).replace( /\/?$/, '/' );
+		var path = listPath();
 		if ( data.paged > 1 ) { path += 'page/' + data.paged + '/'; }
 		return path + ( qs ? '?' + qs : '' );
 	}
@@ -383,6 +393,19 @@
 			results.querySelectorAll( '.nkzmp-discover' ).forEach( function ( el ) { el.remove(); } );
 			results.insertBefore( discover, results.firstChild );
 		}
+		// Řazení podle relevance (hledání z hlavičky) – stránka obchodu ho
+		// v nabídce nemá, takže by další stránka přepnula na „Novinky" a
+		// výsledky by se mezi stránkami přeházely. Volbu vrátíme do nabídky.
+		if ( data.orderby === 'relevance' ) {
+			var ord = results.querySelector( 'select.orderby' );
+			if ( ord && ! ord.querySelector( 'option[value="relevance"]' ) ) {
+				var opt = document.createElement( 'option' );
+				opt.value = 'relevance';
+				opt.textContent = 'Nejrelevantnější';
+				ord.insertBefore( opt, ord.firstChild );
+			}
+			if ( ord ) { ord.value = 'relevance'; }
+		}
 		currentPaged = data.paged || 1;
 		updateDone( total );
 		updateFacets( facets );
@@ -402,7 +425,7 @@
 
 	function fetchPage( data, signal ) {
 		var qs   = toQuery( data );
-		var path = window.location.pathname.replace( /\/page\/\d+\/?$/, '/' ).replace( /\/?$/, '/' );
+		var path = listPath();
 		if ( data.paged > 1 ) { path += 'page/' + data.paged + '/'; }
 		return fetch( path + ( qs ? '?' + qs : '' ), { credentials: 'same-origin', signal: signal } )
 			.then( function ( r ) {
