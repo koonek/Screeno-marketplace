@@ -81,6 +81,11 @@ final class Favorites {
 		);
 	}
 
+	/** Srdíčko pro vlastní karty produktů (profil značky). */
+	public static function button( int $id ): string {
+		return apply_filters( 'nkzmp/v1/storefront/favorites', true ) ? self::heart( $id ) : '';
+	}
+
 	public function loop_button(): void {
 		global $product;
 		if ( $product instanceof \WC_Product ) {
@@ -213,9 +218,9 @@ final class Favorites {
 		<style>
 		html body ul.products li.product{position:relative}
 		html body .nkzmp-fav,html body .nkzmp-fav:hover,html body .nkzmp-fav:focus,html body .nkzmp-fav:active{display:inline-flex!important;align-items:center;justify-content:center;gap:8px;padding:0!important;margin:0!important;border:0!important;box-shadow:none!important;cursor:pointer;line-height:1}
-		html body ul.products li.product .nkzmp-fav{position:absolute;top:10px;right:10px;z-index:4;width:38px;height:38px;border-radius:50%!important;background:rgba(255,255,255,.92)!important;color:#111!important;box-shadow:0 1px 6px rgba(0,0,0,.12)!important;transition:transform .15s}
-		html body ul.products li.product .nkzmp-fav:hover{transform:scale(1.08)}
-		html body ul.products li.product .nkzmp-fav.has-count{width:auto!important;min-width:38px;padding:0 12px!important;border-radius:999px!important;gap:5px}
+		html body .nkzmp-vendor-product-wrap .nkzmp-fav,html body ul.products li.product .nkzmp-fav{position:absolute;top:10px;right:10px;z-index:4;width:38px;height:38px;border-radius:50%!important;background:rgba(255,255,255,.92)!important;color:#111!important;box-shadow:0 1px 6px rgba(0,0,0,.12)!important;transition:transform .15s}
+		html body .nkzmp-vendor-product-wrap .nkzmp-fav:hover,html body ul.products li.product .nkzmp-fav:hover{transform:scale(1.08)}
+		html body .nkzmp-vendor-product-wrap .nkzmp-fav.has-count,html body ul.products li.product .nkzmp-fav.has-count{width:auto!important;min-width:38px;padding:0 12px!important;border-radius:999px!important;gap:5px}
 		.nkzmp-fav__n{font-style:normal;font-size:13px;font-weight:600;line-height:1}
 		.nkzmp-fav__n[hidden]{display:none}
 		html body .nkzmp-fav--single,html body .nkzmp-fav--single:hover,html body .nkzmp-fav--single:focus{margin:12px 0 0!important;padding:10px 16px!important;border:1.5px solid #d5dbe6!important;border-radius:999px!important;background:#fff!important;color:#111!important;-webkit-text-fill-color:#111!important;font-size:15px!important;font-weight:500!important}

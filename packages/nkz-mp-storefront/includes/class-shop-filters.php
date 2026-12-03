@@ -1175,6 +1175,11 @@ final class ShopFilters {
 		$gift    = ! empty( $src['gift'] );
 
 		$q = isset( $src['q'] ) ? sanitize_text_field( wp_unslash( (string) $src['q'] ) ) : '';
+		// Hledání z hlavičky webu (?s=šperky) – převzít do filtru, jinak se
+		// při stránkování / změně filtru hledané slovo ztratí.
+		if ( $q === '' && isset( $src['s'] ) && ! is_array( $src['s'] ) ) {
+			$q = sanitize_text_field( wp_unslash( (string) $src['s'] ) );
+		}
 		$q = trim( mb_substr( $q, 0, 100 ) );
 
 		return [
