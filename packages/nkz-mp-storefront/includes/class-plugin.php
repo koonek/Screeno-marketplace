@@ -49,6 +49,7 @@ final class Plugin {
 		HiddenVendors::instance()->init();
 		ProductReadmore::instance()->init();
 		TextNormalize::instance()->init();
+		Currency::instance()->init();
 
 		// Cache filtrů (cenové rozpětí, seznam prodejců) invalidovat při
 		// uložení/smazání produktu.

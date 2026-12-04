@@ -75,6 +75,10 @@ final class Settings {
 			// Počet srdíček (kolik lidí má produkt v oblíbených) u srdíčka
 			// na kartě i na detailu – jako Cay Collective. Výchozí zapnuto.
 			'fav_counts'          => 'yes',
+			// Přepínač Kč / € (zobrazení podle kurzu ČNB, platí se v Kč).
+			'eur_switch'          => 'yes',
+			// Ruční kurz Kč za 1 € (prázdné = denní kurz ČNB).
+			'eur_rate'            => '',
 		];
 		$saved = get_option( self::OPTION, [] );
 		return array_merge( $defaults, is_array( $saved ) ? $saved : [] );
@@ -98,6 +102,8 @@ final class Settings {
 			'original_cats'       => __( 'Kategorie s originály', 'nkz-mp-storefront' ),
 			'product_stats'       => __( 'Ukazovat zobrazení a oblíbené (prodejcům + veřejně od 5)', 'nkz-mp-storefront' ),
 			'fav_counts'          => __( 'Počet srdíček u produktů (veřejně)', 'nkz-mp-storefront' ),
+			'eur_switch'          => __( 'Přepínač měny Kč / €', 'nkz-mp-storefront' ),
+			'eur_rate'            => __( 'Kurz eura', 'nkz-mp-storefront' ),
 		];
 		foreach ( $fields as $key => $label ) {
 			add_settings_field(
@@ -160,6 +166,20 @@ final class Settings {
 		if ( 'abandoned_delay' === $key ) {
 			echo '<input type="number" name="' . esc_attr( $name ) . '" value="' . esc_attr( (string) $value ) . '" min="1" max="72" /> ';
 			echo '<p class="description">' . esc_html__( 'Za kolik hodin od poslední změny košíku poslat zákazníkovi jednu připomínku. Posílá se jen jednou a jen na e-mail, který zákazník sám zadal v pokladně (nebo je přihlášený).', 'nkz-mp-storefront' ) . '</p>';
+			return;
+		}
+		if ( 'eur_rate' === $key ) {
+			echo '<input type="text" name="' . esc_attr( $name ) . '" value="' . esc_attr( (string) $value ) . '" placeholder="' . esc_attr__( 'kurz ČNB', 'nkz-mp-storefront' ) . '" style="width:120px" /> Kč = 1 €';
+			if ( class_exists( Currency::class ) ) {
+				$date = Currency::rate_date();
+				/* translators: 1: kurz, 2: datum */
+				echo '<p class="description">' . esc_html( sprintf( __( 'Nech prázdné pro denní kurz ČNB (teď %1$s Kč%2$s). Podle kurzu se ukazují ceny v eurech a přepočítávají ceny slovenských značek zadané v eurech.', 'nkz-mp-storefront' ), number_format( Currency::rate(), 3, ',', ' ' ), $date !== '' ? ', ' . $date : '' ) ) . '</p>';
+			}
+			return;
+		}
+		if ( 'eur_switch' === $key ) {
+			echo '<select name="' . esc_attr( $name ) . '"><option value="yes"' . selected( $value, 'yes', false ) . '>' . esc_html__( 'Ano', 'nkz-mp-storefront' ) . '</option><option value="no"' . selected( $value, 'no', false ) . '>' . esc_html__( 'Ne', 'nkz-mp-storefront' ) . '</option></select>';
+			echo '<p class="description">' . wp_kses_post( __( 'Přepínač vložíš do hlavičky webu shortcodem <code>[nkzmp_currency]</code>. Zákazník se slovensky nastaveným prohlížečem vidí eura automaticky. Platí se vždy v Kč – v košíku a pokladně to zákazník uvidí.', 'nkz-mp-storefront' ) ) . '</p>';
 			return;
 		}
 		if ( in_array( $key, [ 'enable_archive', 'enable_single', 'enable_product_link', 'abandoned_cart', 'product_stats', 'fav_counts' ], true ) ) {
