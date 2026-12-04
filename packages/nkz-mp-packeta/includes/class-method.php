@@ -52,6 +52,11 @@ final class Method extends \WC_Shipping_Method {
 		if ( empty( $contents ) ) {
 			return;
 		}
+		// Jen země, kde nabízíme výdejny (CZ, SK).
+		$dest = strtoupper( (string) ( $package['destination']['country'] ?? '' ) );
+		if ( $dest !== '' && class_exists( CheckoutWidget::class ) && ! in_array( $dest, CheckoutWidget::countries(), true ) ) {
+			return;
+		}
 
 		$total = $this->vendor_sum( $contents );
 

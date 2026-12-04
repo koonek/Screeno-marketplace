@@ -61,16 +61,29 @@ final class Favorites {
 
 	/* ============================================================ tlačítka */
 
+	/** Ukazovat u srdíčka počet lidí, kteří mají produkt v oblíbených? */
+	private static function counts_on(): bool {
+		return class_exists( Settings::class ) && ( Settings::get()['fav_counts'] ?? 'yes' ) === 'yes' && class_exists( ProductStats::class );
+	}
+
 	private static function heart( int $id, bool $big = false ): string {
+		$n     = self::counts_on() ? ProductStats::favs( $id ) : -1;
+		$count = $n >= 0 ? '<em class="nkzmp-fav__n" data-nkzmp-fav-n' . ( $n > 0 ? '' : ' hidden' ) . '>' . (int) $n . '</em>' : '';
 		$svg = '<svg viewBox="0 0 24 24" width="' . ( $big ? 20 : 18 ) . '" height="' . ( $big ? 20 : 18 ) . '" aria-hidden="true"><path d="M12 21s-7-4.4-9.3-9A5.4 5.4 0 0 1 12 6.2 5.4 5.4 0 0 1 21.3 12C19 16.6 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 		return sprintf(
-			'<button type="button" class="nkzmp-fav%1$s" data-nkzmp-fav="%2$d" aria-pressed="false" aria-label="%3$s" title="%3$s">%4$s%5$s</button>',
-			$big ? ' nkzmp-fav--single' : '',
+			'<button type="button" class="nkzmp-fav%1$s" data-nkzmp-fav="%2$d" aria-pressed="false" aria-label="%3$s" title="%3$s">%4$s%5$s%6$s</button>',
+			( $big ? ' nkzmp-fav--single' : '' ) . ( $n > 0 ? ' has-count' : '' ),
 			$id,
 			esc_attr__( 'Přidat do oblíbených', 'nkz-mp-storefront' ),
 			$svg, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- statické SVG.
-			$big ? '<span>' . esc_html__( 'Do oblíbených', 'nkz-mp-storefront' ) . '</span>' : ''
+			$big ? '<span>' . esc_html__( 'Do oblíbených', 'nkz-mp-storefront' ) . '</span>' : '',
+			$count // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- celé číslo.
 		);
+	}
+
+	/** Srdíčko pro vlastní karty produktů (profil značky). */
+	public static function button( int $id ): string {
+		return apply_filters( 'nkzmp/v1/storefront/favorites', true ) ? self::heart( $id ) : '';
 	}
 
 	public function loop_button(): void {
@@ -205,8 +218,11 @@ final class Favorites {
 		<style>
 		html body ul.products li.product{position:relative}
 		html body .nkzmp-fav,html body .nkzmp-fav:hover,html body .nkzmp-fav:focus,html body .nkzmp-fav:active{display:inline-flex!important;align-items:center;justify-content:center;gap:8px;padding:0!important;margin:0!important;border:0!important;box-shadow:none!important;cursor:pointer;line-height:1}
-		html body ul.products li.product .nkzmp-fav{position:absolute;top:10px;right:10px;z-index:4;width:38px;height:38px;border-radius:50%!important;background:rgba(255,255,255,.92)!important;color:#111!important;box-shadow:0 1px 6px rgba(0,0,0,.12)!important;transition:transform .15s}
-		html body ul.products li.product .nkzmp-fav:hover{transform:scale(1.08)}
+		html body .nkzmp-vendor-product-wrap .nkzmp-fav,html body ul.products li.product .nkzmp-fav{position:absolute;top:10px;right:10px;z-index:4;width:38px;height:38px;border-radius:50%!important;background:rgba(255,255,255,.92)!important;color:#111!important;box-shadow:0 1px 6px rgba(0,0,0,.12)!important;transition:transform .15s}
+		html body .nkzmp-vendor-product-wrap .nkzmp-fav:hover,html body ul.products li.product .nkzmp-fav:hover{transform:scale(1.08)}
+		html body .nkzmp-vendor-product-wrap .nkzmp-fav.has-count,html body ul.products li.product .nkzmp-fav.has-count{width:auto!important;min-width:38px;padding:0 12px!important;border-radius:999px!important;gap:5px}
+		.nkzmp-fav__n{font-style:normal;font-size:13px;font-weight:600;line-height:1}
+		.nkzmp-fav__n[hidden]{display:none}
 		html body .nkzmp-fav--single,html body .nkzmp-fav--single:hover,html body .nkzmp-fav--single:focus{margin:12px 0 0!important;padding:10px 16px!important;border:1.5px solid #d5dbe6!important;border-radius:999px!important;background:#fff!important;color:#111!important;-webkit-text-fill-color:#111!important;font-size:15px!important;font-weight:500!important}
 		html body .nkzmp-fav.is-on{color:#0060FF!important;-webkit-text-fill-color:#0060FF!important}
 		html body .nkzmp-fav.is-on svg path{fill:currentColor}
@@ -272,6 +288,21 @@ final class Favorites {
 				if (i === -1) { favs.unshift(id); toast(C.t.added, true); track('add_to_wishlist', { item_id: id }); }
 				else { favs.splice(i, 1); toast(C.t.removed, false); track('remove_from_wishlist', { item_id: id }); }
 				save(favs); paint();
+				var liked = [];
+				try { liked = JSON.parse(localStorage.getItem('nkzmp_liked') || '[]'); } catch (x) {}
+				// Počet srdíček u produktu hned +1 (všechna tlačítka produktu).
+				document.querySelectorAll('[data-nkzmp-fav="' + id + '"]').forEach(function (btn) {
+					var em = btn.querySelector('[data-nkzmp-fav-n]');
+					if (!em) { return; }
+					// Počítá „komu se líbilo": jen první přidání v tomto prohlížeči
+					// číslo zvýší, odebrání ho nesnižuje (stejně jako na serveru).
+					if (i !== -1 || liked.indexOf(id) !== -1) { return; }
+					var n = (parseInt(em.textContent, 10) || 0) + 1;
+					em.textContent = n; em.hidden = false; btn.classList.add('has-count');
+				});
+				if (i === -1 && liked.indexOf(id) === -1) { liked.push(id); try { localStorage.setItem('nkzmp_liked', JSON.stringify(liked.slice(-500))); } catch (x) {} }
+				// Počet „v oblíbených" u produktu (modul Statistiky).
+				try { document.dispatchEvent(new CustomEvent('nkzmp:fav', { detail: { id: id, on: i === -1 } })); } catch (x) {}
 				if (C.loggedIn && window.fetch) { post('nkzmp_fav_sync', { nonce: C.nonce, ids: JSON.stringify(favs) }).catch(function () {}); }
 				var page = document.querySelector('[data-nkzmp-favs]');
 				if (page && i !== -1) { var li = b.closest('li.product'); if (li && page.contains(li)) { li.remove(); if (!page.querySelector('li.product')) { renderPage(); } } }
