@@ -50,6 +50,7 @@ final class Plugin {
 		ProductReadmore::instance()->init();
 		TextNormalize::instance()->init();
 		Currency::instance()->init();
+		Blog::instance()->init();
 
 		// Cache filtrů (cenové rozpětí, seznam prodejců) invalidovat při
 		// uložení/smazání produktu.
