@@ -25,6 +25,7 @@ final class Blog {
 
 	private static ?Blog $instance = null;
 	private bool $css = false;
+	private bool $in_wrap = false;
 
 	public static function instance(): Blog {
 		return self::$instance ??= new self();
@@ -154,8 +155,22 @@ final class Blog {
 		echo '</a><div class="nkzmp-blog__body">';
 		echo '<p class="nkzmp-blog__meta">' . ( $cat ? '<span>' . esc_html( $cat ) . '</span>' : '' ) . '<time datetime="' . esc_attr( get_the_date( 'c', $id ) ) . '">' . esc_html( get_the_date( 'j. n. Y', $id ) ) . '</time></p>';
 		echo '<h2 class="nkzmp-blog__title"><a href="' . esc_url( $link ) . '">' . esc_html( get_the_title( $id ) ) . '</a></h2>';
-		echo '<p class="nkzmp-blog__excerpt">' . esc_html( wp_trim_words( get_the_excerpt( $id ), $big ? 40 : 22 ) ) . '</p>';
+		echo '<p class="nkzmp-blog__excerpt">' . esc_html( wp_trim_words( self::excerpt( $id ), $big ? 40 : 22 ) ) . '</p>';
 		echo '</div></article>';
+	}
+
+	/**
+	 * Perex bez filtru the_content – get_the_excerpt() by u článku bez
+	 * ručního perexu spustil the_content a v detailu článku tím znovu
+	 * vykreslil „Další články" (nekonečná smyčka).
+	 */
+	private static function excerpt( int $id ): string {
+		$post = get_post( $id );
+		if ( ! $post ) {
+			return '';
+		}
+		$text = $post->post_excerpt !== '' ? $post->post_excerpt : $post->post_content;
+		return trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( strip_shortcodes( excerpt_remove_blocks( $text ) ) ) ) );
 	}
 
 	private static function rubric( int $id ): string {
@@ -179,9 +194,10 @@ final class Blog {
 	/** Detail článku: hlavička nad textem, „Další články" pod ním. */
 	public function single_wrap( $content ): string {
 		$content = (string) $content;
-		if ( ! is_singular( 'post' ) || ! in_the_loop() || ! is_main_query() ) {
+		if ( $this->in_wrap || ! is_singular( 'post' ) || ! in_the_loop() || ! is_main_query() || (int) get_the_ID() !== (int) get_queried_object_id() ) {
 			return $content;
 		}
+		$this->in_wrap = true;
 		$id  = (int) get_the_ID();
 		$cat = self::rubric( $id );
 		ob_start();
@@ -203,6 +219,7 @@ final class Blog {
 		}
 		echo '<p class="nkzmp-post__back"><a href="' . esc_url( self::page_url() ) . '">← ' . esc_html__( 'Všechny články', 'nkz-mp-storefront' ) . '</a></p>';
 		echo '</div>';
+		$this->in_wrap = false;
 		return (string) ob_get_clean();
 	}
 
