@@ -295,12 +295,11 @@ final class Currency {
 		<style>
 		/* Pevné rozměry – v hlavičce Elementoru by se jinak přepínač zvětšil
 		   podle písma hlavičky a přetékal přes sousední tlačítka. */
-		html body .nkzmp-cur{display:inline-flex!important;flex:0 0 auto;align-items:center;box-sizing:border-box;width:auto!important;height:auto;margin:0 4px;padding:2px!important;gap:0;border:1.5px solid #0060FF;border-radius:999px;background:#fff;vertical-align:middle;white-space:nowrap;font-size:12px!important;line-height:1!important;letter-spacing:0}
-		html body .nkzmp-cur button,html body .nkzmp-cur button:hover,html body .nkzmp-cur button:focus{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:32px;min-width:32px;height:22px;padding:0;text-align:center;border-radius:999px;cursor:pointer;font-family:inherit;font-size:12px!important;font-weight:600;line-height:1!important;color:#0060FF!important;-webkit-text-fill-color:currentColor}
+		html body .nkzmp-cur{display:inline-flex!important;flex:0 0 auto;align-items:center;box-sizing:border-box;width:auto!important;height:22px;margin:0 4px;padding:1.5px!important;gap:0;border:1.5px solid #0060FF;border-radius:999px;background:#fff;vertical-align:middle;white-space:nowrap;font-size:12px!important;line-height:1!important;letter-spacing:0}
+		html body .nkzmp-cur button,html body .nkzmp-cur button:hover,html body .nkzmp-cur button:focus{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:26px;min-width:26px;height:16px;padding:0;text-align:center;border-radius:999px;cursor:pointer;font-family:inherit;font-size:11px!important;font-weight:600;line-height:1!important;color:#0060FF!important;-webkit-text-fill-color:currentColor}
 		html body .nkzmp-cur button.is-on{background:#0060FF!important;color:#fff!important}
 		html body .nkzmp-cur button:focus-visible{outline:2px solid #0060FF;outline-offset:1px}
 		.elementor-widget-shortcode:has(.nkzmp-cur){width:auto;flex:0 0 auto}
-		@media(max-width:767px){html body .nkzmp-cur button,html body .nkzmp-cur button:hover,html body .nkzmp-cur button:focus{width:28px;min-width:28px;height:20px;font-size:11px!important}}
 		.nkzmp-cur-note{margin:10px 0;padding:10px 14px;border-radius:10px;background:#eef4ff;font-size:14px;line-height:1.45}
 		.nkzmp-cur-note[hidden]{display:none}
 		</style>
