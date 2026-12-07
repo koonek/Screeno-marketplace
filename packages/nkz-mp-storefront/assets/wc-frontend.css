@@ -891,6 +891,12 @@ body.woocommerce-checkout .packetery-widget-button:hover {
 	color: var(--nkzmp-color-text);
 }
 .woocommerce-cart table.cart td.product-subtotal { font-weight: 600; }
+/* Částka se nezalamuje („1 050 Kč" se v úzkém sloupci lámalo na „1" a
+   „050 Kč"). Platí v košíku, pokladně i souhrnech. */
+.woocommerce .woocommerce-Price-amount,
+.woocommerce-page .woocommerce-Price-amount,
+.woocommerce-cart table.cart td.product-price,
+.woocommerce-cart table.cart td.product-subtotal { white-space: nowrap; }
 
 /* Quantity v košíku – stejný boxed look jako single product */
 body.woocommerce-cart table.cart .quantity .qty,
