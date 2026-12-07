@@ -207,6 +207,10 @@ final class Blog {
 			. '<time datetime="' . esc_attr( get_the_date( 'c', $id ) ) . '">' . esc_html( get_the_date( 'j. n. Y', $id ) ) . '</time>'
 			/* translators: %d: minuty */
 			. '<em>' . esc_html( sprintf( __( '%d min čtení', 'nkz-mp-storefront' ), self::reading_minutes( $content ) ) ) . '</em></p>';
+		// Šablona webu náhledový obrázek článku nevypisuje – dáme ho pod datum.
+		if ( has_post_thumbnail( $id ) && strpos( $content, 'wp-image-' . (int) get_post_thumbnail_id( $id ) ) === false ) {
+			echo '<figure class="nkzmp-post__cover">' . get_the_post_thumbnail( $id, 'large', [ 'loading' => 'eager' ] ) . '</figure>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
 		echo '<div class="nkzmp-post__text">' . $content . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- obsah příspěvku.
 
 		$more = get_posts( [ 'post_type' => 'post', 'post_status' => 'publish', 'posts_per_page' => 3, 'post__not_in' => [ $id ], 'ignore_sticky_posts' => true ] );
@@ -230,7 +234,19 @@ final class Blog {
 		$this->css = true;
 		?>
 		<style>
-		.nkzmp-blog{--nb-accent:var(--nkzmp-color-accent,#0060FF);margin:0 auto;max-width:1200px}
+		.nkzmp-blog,.nkzmp-post,body.nkzmp-blog-single .entry-title,body.nkzmp-blog-single .page-header h1{--nb-accent:var(--nkzmp-color-accent,#0060FF);--nb-font:'Fabio XM AOZ','Fabio XM static',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-family:var(--nb-font)}
+		.nkzmp-blog{margin:0 auto;max-width:1200px}
+		/* Detail článku ve stylu webu: značkové písmo, modré nadpisy a odkazy
+		   (šablona jinak dává systémové písmo, šedý text a růžové odkazy). */
+		body.nkzmp-blog-single .entry-title,body.nkzmp-blog-single .page-header h1{max-width:900px;color:var(--nb-accent);font-size:clamp(32px,5vw,48px);line-height:1.12;font-weight:500;letter-spacing:-.01em;margin:0 0 14px}
+		.nkzmp-post__cover{margin:0 0 32px;max-width:900px}
+		.nkzmp-post__cover img{display:block;width:100%;height:auto;max-height:560px;object-fit:cover;border-radius:16px}
+		.nkzmp-post__text{color:#111}
+		.nkzmp-post__text p,.nkzmp-post__text li{color:#111}
+		.nkzmp-post__text h2,.nkzmp-post__text h3,.nkzmp-post__text h4{font-family:var(--nb-font);color:var(--nb-accent);font-weight:500;letter-spacing:-.01em}
+		.nkzmp-post__text a,.nkzmp-post__text a:visited{color:var(--nb-accent);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+		.nkzmp-post__text a:hover{text-decoration-thickness:2px}
+		.nkzmp-post__text strong{font-weight:600}
 		.nkzmp-blog__rubrics{list-style:none;margin:0 0 28px;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 		.nkzmp-blog__rubrics a{display:inline-block;padding:8px 16px;border-radius:999px;background:#f2f2f2;color:#111;text-decoration:none;font-size:14px;font-weight:500}
 		.nkzmp-blog__rubrics a.is-on,.nkzmp-blog__rubrics a:hover{background:#111;color:#fff}
@@ -243,9 +259,9 @@ final class Blog {
 		.nkzmp-blog__meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0;font-size:13px;color:rgba(17,17,17,.6)}
 		.nkzmp-blog__meta span{color:var(--nb-accent);font-weight:600;text-transform:uppercase;letter-spacing:.06em;font-size:12px}
 		.nkzmp-blog__meta em{font-style:normal}
-		.nkzmp-blog__title{margin:0;font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-.01em}
-		.nkzmp-blog__title a{color:#111;text-decoration:none}
-		.nkzmp-blog__title a:hover{color:var(--nb-accent)}
+		.nkzmp-blog__title{margin:0;font-family:var(--nb-font,inherit);font-size:22px;line-height:1.25;font-weight:500;letter-spacing:-.01em}
+		.nkzmp-blog__title a{color:var(--nb-accent,#0060FF);text-decoration:none}
+		.nkzmp-blog__title a:hover{text-decoration:underline;text-underline-offset:3px}
 		.nkzmp-blog__excerpt{margin:0;font-size:15px;line-height:1.55;color:rgba(17,17,17,.72)}
 		.nkzmp-blog__card.is-big{grid-column:1/-1;display:grid;grid-template-columns:3fr 2fr;gap:32px;align-items:center}
 		.nkzmp-blog__card.is-big .nkzmp-blog__img{aspect-ratio:16/10}
