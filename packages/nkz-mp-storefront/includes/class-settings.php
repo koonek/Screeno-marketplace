@@ -79,6 +79,9 @@ final class Settings {
 			'eur_switch'          => 'yes',
 			// Ruční kurz Kč za 1 € (prázdné = denní kurz ČNB).
 			'eur_rate'            => '',
+			// Pole „Uplatnit kód" (kupóny WooCommerce) v košíku. Dárkové
+			// poukazy mají vlastní pole a na tomhle nezávisí.
+			'wc_coupons'          => 'no',
 		];
 		$saved = get_option( self::OPTION, [] );
 		return array_merge( $defaults, is_array( $saved ) ? $saved : [] );
@@ -104,6 +107,7 @@ final class Settings {
 			'fav_counts'          => __( 'Počet srdíček u produktů (veřejně)', 'nkz-mp-storefront' ),
 			'eur_switch'          => __( 'Přepínač měny Kč / €', 'nkz-mp-storefront' ),
 			'eur_rate'            => __( 'Kurz eura', 'nkz-mp-storefront' ),
+			'wc_coupons'          => __( 'Pole „Uplatnit kód" (slevové kupóny)', 'nkz-mp-storefront' ),
 		];
 		foreach ( $fields as $key => $label ) {
 			add_settings_field(
@@ -180,6 +184,11 @@ final class Settings {
 		if ( 'eur_switch' === $key ) {
 			echo '<select name="' . esc_attr( $name ) . '"><option value="yes"' . selected( $value, 'yes', false ) . '>' . esc_html__( 'Ano', 'nkz-mp-storefront' ) . '</option><option value="no"' . selected( $value, 'no', false ) . '>' . esc_html__( 'Ne', 'nkz-mp-storefront' ) . '</option></select>';
 			echo '<p class="description">' . wp_kses_post( __( 'Přepínač vložíš do hlavičky webu shortcodem <code>[nkzmp_currency]</code>. Zákazník se slovensky nastaveným prohlížečem vidí eura automaticky. Platí se vždy v Kč – v košíku a pokladně to zákazník uvidí.', 'nkz-mp-storefront' ) ) . '</p>';
+			return;
+		}
+		if ( 'wc_coupons' === $key ) {
+			echo '<select name="' . esc_attr( $name ) . '"><option value="no"' . selected( $value, 'no', false ) . '>' . esc_html__( 'Ne – jen pole pro dárkový poukaz', 'nkz-mp-storefront' ) . '</option><option value="yes"' . selected( $value, 'yes', false ) . '>' . esc_html__( 'Ano – i slevové kupóny WooCommerce', 'nkz-mp-storefront' ) . '</option></select>';
+			echo '<p class="description">' . esc_html__( 'Dárkové poukazy fungují vždy (vlastní pole „Máte dárkový poukaz?"). Slevové kupóny z WooCommerce → Marketing → Kupóny jdou uplatnit jen při volbě Ano.', 'nkz-mp-storefront' ) . '</p>';
 			return;
 		}
 		if ( in_array( $key, [ 'enable_archive', 'enable_single', 'enable_product_link', 'abandoned_cart', 'product_stats', 'fav_counts' ], true ) ) {

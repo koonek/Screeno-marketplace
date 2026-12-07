@@ -845,6 +845,11 @@ final class Voucher {
 		if ( ! $enabled || is_admin() ) {
 			return $enabled;
 		}
+		// Klient chce jen pole „Máte dárkový poukaz?". Kupóny WooCommerce
+		// (pole „Uplatnit kód") jdou zapnout v Nastavení → Obchod.
+		if ( class_exists( Settings::class ) && ( Settings::get()['wc_coupons'] ?? 'no' ) !== 'yes' ) {
+			return false;
+		}
 		static $has = null;
 		if ( $has === null ) {
 			$has = get_transient( 'nkzmp_has_coupons' );
