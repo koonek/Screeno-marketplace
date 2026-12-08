@@ -57,6 +57,46 @@ final class EmailSettings {
 		add_filter( 'woocommerce_email_from_address', [ self::class, 'filter_from_email' ], 99 );
 		add_filter( 'woocommerce_email_from_name', [ self::class, 'filter_from_name' ], 99 );
 		add_filter( 'wp_mail', [ self::class, 'add_reply_to' ], 99 );
+		// Kontakt v textu e-mailů (WooCommerce: „…kontaktujte nás na {store_email}")
+		// = adresa pro odpovědi, ne technická SMTP adresa odesílatele.
+		add_filter( 'woocommerce_mail_content', [ self::class, 'contact_in_content' ], 99 );
+		add_filter( 'woocommerce_email_format_string', [ self::class, 'contact_in_content' ], 99, 2 );
+	}
+
+	/** Adresa pro odpovědi / kontakt (Reply-To), '' když není nastavená. */
+	public static function reply_to(): string {
+		$saved = (array) get_option( self::OPTION, [] );
+		$r     = trim( (string) ( $saved['sender_reply_to'] ?? '' ) );
+		return $r !== '' && is_email( $r ) ? $r : '';
+	}
+
+	/**
+	 * V obsahu e-mailu nahradí adresu odesílatele adresou pro odpovědi.
+	 * Zákazník tak v e-mailu objednávky vidí kontakt, který někdo čte
+	 * (info@), a ne technickou SMTP adresu (web@), do které nemá provozovatel
+	 * přístup.
+	 *
+	 * @param mixed $content
+	 * @return mixed
+	 */
+	public static function contact_in_content( $content, $email = null ) {
+		if ( ! is_string( $content ) || $content === '' ) {
+			return $content;
+		}
+		$reply = self::reply_to();
+		if ( $reply === '' ) {
+			return $content;
+		}
+		$from = array_unique( array_filter( [
+			self::from_email(),
+			(string) get_option( 'woocommerce_email_from_address', '' ),
+			// {store_email} = adresa odesílatele konkrétního e-mailu.
+			$email instanceof \WC_Email ? (string) $email->get_from_address() : '',
+		], static fn( $e ) => $e !== '' && is_email( $e ) && strcasecmp( $e, $reply ) !== 0 ) );
+		foreach ( $from as $f ) {
+			$content = str_ireplace( $f, $reply, $content );
+		}
+		return $content;
 	}
 
 	/** Adresa, ze které se reálně odesílá (musí sedět s přihlášením do SMTP). */
@@ -93,14 +133,39 @@ final class EmailSettings {
 		if ( $reply_to === '' || ! is_email( $reply_to ) ) {
 			return $args;
 		}
-		$headers = $args['headers'] ?? '';
-		$headers = is_array( $headers ) ? $headers : ( $headers !== '' ? [ $headers ] : [] );
-		foreach ( $headers as $h ) {
-			if ( stripos( (string) $h, 'reply-to:' ) === 0 ) {
-				return $args; // někdo už Reply-To nastavil, nepřepisujeme
+		// WooCommerce posílá hlavičky jako jeden víceřádkový text a u e-mailů
+		// zákazníkům přidává „Reply-to" na adresu odesílatele (web@). Vedle
+		// naší hlavičky by pak byly dvě a pošta mohla odpovídat na web@.
+		$raw   = $args['headers'] ?? '';
+		$lines = [];
+		foreach ( is_array( $raw ) ? $raw : [ (string) $raw ] as $h ) {
+			foreach ( preg_split( '/\r\n|\r|\n/', (string) $h ) as $line ) {
+				if ( trim( $line ) !== '' ) {
+					$lines[] = $line;
+				}
 			}
 		}
-		$headers[]       = 'Reply-To: ' . $reply_to;
+		$sender  = array_filter( [ self::from_email(), (string) get_option( 'woocommerce_email_from_address', '' ) ] );
+		$headers = [];
+		$has     = false;
+		foreach ( $lines as $line ) {
+			if ( stripos( ltrim( $line ), 'reply-to:' ) === 0 ) {
+				$is_sender = false;
+				foreach ( $sender as $s ) {
+					if ( stripos( $line, $s ) !== false ) {
+						$is_sender = true;
+					}
+				}
+				if ( $is_sender ) {
+					continue; // technická adresa → nahradíme naší
+				}
+				$has = true; // jiný Reply-To (např. zákazník u e-mailu pro správce) necháme
+			}
+			$headers[] = $line;
+		}
+		if ( ! $has ) {
+			$headers[] = 'Reply-To: ' . $reply_to;
+		}
 		$args['headers'] = $headers;
 		return $args;
 	}

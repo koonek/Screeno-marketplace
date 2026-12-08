@@ -749,18 +749,26 @@ final class ShopFilters {
 		// Bez „oblíbenosti" a „hodnocení"; výchozí jsou Novinky (obchod
 		// postupně přibývá), takže ruční „Výchozí třídění" taky pryč.
 		unset( $options['popularity'], $options['rating'], $options['menu_order'] );
-		$out = [ 'date' => __( 'Novinky', 'nkz-mp-storefront' ), 'favorites' => __( 'Nejoblíbenější', 'nkz-mp-storefront' ) ];
+		$out = [
+			'mix'       => __( 'Mix značek', 'nkz-mp-storefront' ),
+			'date'      => __( 'Novinky', 'nkz-mp-storefront' ),
+			'favorites' => __( 'Nejoblíbenější', 'nkz-mp-storefront' ),
+		];
 		foreach ( $options as $k => $label ) {
-			if ( $k !== 'date' && $k !== 'favorites' ) {
+			if ( ! isset( $out[ $k ] ) ) {
 				$out[ $k ] = $label;
 			}
 		}
 		return $out;
 	}
 
-	/** Výchozí řazení: Novinky (nejnovější nahoře). */
+	/**
+	 * Výchozí řazení: „Mix značek" (střídání značek, každý den jinak),
+	 * nebo Novinky – podle Nastavení → Obchod.
+	 */
 	public function default_orderby( $orderby ): string {
-		return in_array( (string) $orderby, [ 'popularity', 'rating', 'menu_order', '' ], true ) ? 'date' : (string) $orderby;
+		$default = class_exists( Settings::class ) && ( Settings::get()['default_sort'] ?? 'mix' ) === 'date' ? 'date' : 'mix';
+		return in_array( (string) $orderby, [ 'popularity', 'rating', 'menu_order', 'date', '' ], true ) ? $default : (string) $orderby;
 	}
 
 	/** Bez diakritiky a malými písmeny – ať „sperky" najde „Šperky". */
@@ -907,6 +915,10 @@ final class ShopFilters {
 			$args['orderby']  = 'nkzmp_fav';
 			$args['order']    = 'DESC';
 			$args['meta_key'] = '';
+		} elseif ( strtolower( (string) $orderby ) === 'mix' ) {
+			$args['orderby']  = 'nkzmp_mix';
+			$args['order']    = 'ASC';
+			$args['meta_key'] = '';
 		}
 		return $args;
 	}
@@ -920,6 +932,16 @@ final class ShopFilters {
 	 */
 	public function favorites_clauses( $clauses, $q ): array {
 		$clauses = (array) $clauses;
+		if ( $q instanceof \WP_Query && $q->get( 'orderby' ) === 'nkzmp_mix' ) {
+			global $wpdb;
+			$ids = array_map( 'intval', self::mix_ids() );
+			if ( $ids ) {
+				$list = implode( ',', $ids );
+				// Produkty mimo seznam (právě přidané) na konec, nejnovější první.
+				$clauses['orderby'] = "FIELD( {$wpdb->posts}.ID, {$list} ) = 0, FIELD( {$wpdb->posts}.ID, {$list} ), {$wpdb->posts}.post_date DESC";
+			}
+			return $clauses;
+		}
 		if ( ! $q instanceof \WP_Query || $q->get( 'orderby' ) !== 'nkzmp_fav' ) {
 			return $clauses;
 		}
@@ -1258,6 +1280,96 @@ final class ShopFilters {
 		return [ 'tax_query' => $tax, 'meta_query' => $meta ];
 	}
 
+	/**
+	 * Pořadí „Mix značek": produkty každé značky rozprostřené po celém
+	 * výpisu (viz mix_order), každý den jinak. Za sebou tak nejdou produkty
+	 * jedné značky (20 dřevěných misek); během dne je pořadí stejné, takže
+	 * stránkování neopakuje ani nevynechává produkty.
+	 *
+	 * @return int[]
+	 */
+	public static function mix_ids(): array {
+		$seed = (int) wp_date( 'Ymd' );
+		$key  = 'nkzmp_mix_' . $seed . '_' . (int) get_option( 'nkzmp_latest_products_v', 1 );
+		$hit  = get_transient( $key );
+		if ( is_array( $hit ) ) {
+			return $hit;
+		}
+		$ids = get_posts( [
+			'post_type'        => 'product',
+			'post_status'      => 'publish',
+			'fields'           => 'ids',
+			'posts_per_page'   => 2000,
+			'orderby'          => 'ID',
+			'order'            => 'ASC',
+			'no_found_rows'    => true,
+			'suppress_filters' => true,
+		] );
+		$ids = array_map( 'intval', (array) $ids );
+		if ( $ids ) {
+			update_meta_cache( 'post', $ids );
+		}
+		$buckets = [];
+		foreach ( $ids as $pid ) {
+			$vid = (int) get_post_meta( $pid, '_nkzmp_vendor_id', true ) ?: (int) get_post_meta( $pid, '_nkv_vendor_id', true );
+			$buckets[ $vid ][] = $pid;
+		}
+		$out = self::mix_order( $buckets, $seed );
+		set_transient( $key, $out, DAY_IN_SECONDS );
+		return $out;
+	}
+
+	/**
+	 * Deterministické míchání (testovatelné bez WordPressu).
+	 *
+	 * Každá značka se rozprostře rovnoměrně po celém výpisu: k-tý z jejích
+	 * n produktů dostane pozici (k + náhoda) / n. Značka s 20 miskami ze
+	 * 400 produktů tak přijde zhruba každý 20. produkt – ne 20× za sebou
+	 * a ani nahromaděně na posledních stránkách. Pořadí produktů značky
+	 * a náhoda se mění podle dne (seed). Nakonec se rozdělí sousední
+	 * produkty stejné značky, kde to jde.
+	 *
+	 * @param array<int,int[]> $buckets značka => produkty
+	 * @return int[]
+	 */
+	public static function mix_order( array $buckets, int $seed ): array {
+		$rand = static function () use ( &$seed ): float {
+			$seed = ( $seed * 1103515245 + 12345 ) & 0x7fffffff; // LCG – stejné na všech serverech
+			return $seed / 2147483648;
+		};
+		ksort( $buckets );
+		$items = [];
+		foreach ( $buckets as $v => $list ) {
+			$list = array_values( $list );
+			for ( $i = count( $list ) - 1; $i > 0; $i-- ) { // zamíchat produkty značky
+				$j = (int) floor( $rand() * ( $i + 1 ) );
+				[ $list[ $i ], $list[ $j ] ] = [ $list[ $j ], $list[ $i ] ];
+			}
+			$n = count( $list );
+			foreach ( $list as $k => $pid ) {
+				$items[] = [ ( $k + $rand() ) / $n, (int) $v, (int) $pid ];
+			}
+		}
+		usort( $items, static fn( $a, $b ) => $a[0] <=> $b[0] ?: $a[2] <=> $b[2] );
+
+		// Sousedy stejné značky rozdělit: najít dál produkt jiné značky a
+		// přesunout ho mezi ně (jen když nevytvoří novou dvojici).
+		$c = count( $items );
+		for ( $i = 1; $i < $c; $i++ ) {
+			if ( $items[ $i ][1] !== $items[ $i - 1 ][1] ) {
+				continue;
+			}
+			for ( $j = $i + 1; $j < $c; $j++ ) {
+				if ( $items[ $j ][1] !== $items[ $i - 1 ][1] && ( $i + 1 >= $c || $items[ $j ][1] !== $items[ $i ][1] ) ) {
+					$moved = array_splice( $items, $j, 1 );
+					array_splice( $items, $i, 0, $moved );
+					break;
+				}
+			}
+		}
+		return array_map( static fn( $it ) => $it[2], $items );
+	}
+
 	/** Řazení – mapuje WC orderby na WP_Query args. */
 	private static function ordering_args( string $orderby ): array {
 		$orderby = $orderby !== '' ? $orderby : (string) apply_filters( 'woocommerce_default_catalog_orderby', get_option( 'woocommerce_default_catalog_orderby', 'menu_order' ) );
@@ -1270,6 +1382,8 @@ final class ShopFilters {
 				return [ 'orderby' => 'date', 'order' => 'DESC' ];
 			case 'favorites':
 				return [ 'orderby' => 'nkzmp_fav', 'order' => 'DESC' ];
+			case 'mix':
+				return [ 'orderby' => 'nkzmp_mix', 'order' => 'ASC' ];
 			case 'popularity':
 				return [ 'orderby' => 'meta_value_num', 'meta_key' => 'total_sales', 'order' => 'DESC' ];
 			case 'rating':

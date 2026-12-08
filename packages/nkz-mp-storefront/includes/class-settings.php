@@ -82,6 +82,8 @@ final class Settings {
 			// Pole „Uplatnit kód" (kupóny WooCommerce) v košíku. Dárkové
 			// poukazy mají vlastní pole a na tomhle nezávisí.
 			'wc_coupons'          => 'no',
+			// Výchozí řazení obchodu: mix (střídání značek) | date (novinky).
+			'default_sort'        => 'mix',
 		];
 		$saved = get_option( self::OPTION, [] );
 		return array_merge( $defaults, is_array( $saved ) ? $saved : [] );
@@ -108,6 +110,7 @@ final class Settings {
 			'eur_switch'          => __( 'Přepínač měny Kč / €', 'nkz-mp-storefront' ),
 			'eur_rate'            => __( 'Kurz eura', 'nkz-mp-storefront' ),
 			'wc_coupons'          => __( 'Pole „Uplatnit kód" (slevové kupóny)', 'nkz-mp-storefront' ),
+			'default_sort'        => __( 'Výchozí řazení obchodu', 'nkz-mp-storefront' ),
 		];
 		foreach ( $fields as $key => $label ) {
 			add_settings_field(
@@ -184,6 +187,11 @@ final class Settings {
 		if ( 'eur_switch' === $key ) {
 			echo '<select name="' . esc_attr( $name ) . '"><option value="yes"' . selected( $value, 'yes', false ) . '>' . esc_html__( 'Ano', 'nkz-mp-storefront' ) . '</option><option value="no"' . selected( $value, 'no', false ) . '>' . esc_html__( 'Ne', 'nkz-mp-storefront' ) . '</option></select>';
 			echo '<p class="description">' . wp_kses_post( __( 'Přepínač vložíš do hlavičky webu shortcodem <code>[nkzmp_currency]</code>. Zákazník se slovensky nastaveným prohlížečem vidí eura automaticky. Platí se vždy v Kč – v košíku a pokladně to zákazník uvidí.', 'nkz-mp-storefront' ) ) . '</p>';
+			return;
+		}
+		if ( 'default_sort' === $key ) {
+			echo '<select name="' . esc_attr( $name ) . '"><option value="mix"' . selected( $value, 'mix', false ) . '>' . esc_html__( 'Mix značek – střídají se značky, každý den jiné pořadí', 'nkz-mp-storefront' ) . '</option><option value="date"' . selected( $value, 'date', false ) . '>' . esc_html__( 'Novinky – nejnovější nahoře', 'nkz-mp-storefront' ) . '</option></select>';
+			echo '<p class="description">' . esc_html__( 'Zákazník si řazení může změnit v nabídce nad produkty. Hledání řadí vždy podle shody.', 'nkz-mp-storefront' ) . '</p>';
 			return;
 		}
 		if ( 'wc_coupons' === $key ) {
