@@ -27,14 +27,23 @@ final class Billing {
 	public static function instance(): Billing { return self::$instance ??= new self(); }
 
 	public function init(): void {
+		// Návrat z Checkoutu a správa karty běží vždy (dokončí už rozjeté platby); nové platby jen když jsou zapnuté.
 		foreach ( [ 'nkv_billing_start' => 'handle_start', 'nkv_billing_return' => 'handle_return', 'nkv_billing_portal' => 'handle_portal' ] as $action => $method ) {
 			add_action( 'admin_post_nopriv_' . $action, [ $this, $method ] );
 			add_action( 'admin_post_' . $action, [ $this, $method ] );
+		}
+		if ( ! self::enabled() ) {
+			return;
 		}
 		add_action( 'add_meta_boxes', [ $this, 'add_meta_box' ] );
 		add_action( 'save_post_' . Vendors::POST_TYPE, [ $this, 'save_meta_box' ], 20 );
 		add_filter( 'manage_' . Vendors::POST_TYPE . '_posts_columns', [ $this, 'admin_columns' ], 20 );
 		add_action( 'manage_' . Vendors::POST_TYPE . '_posts_custom_column', [ $this, 'render_admin_column' ], 10, 2 );
+	}
+
+	/** Vybírají se platby kartou? Výchozí ne – Screeno prodejcům fakturuje samo. */
+	public static function enabled(): bool {
+		return 'yes' === Plugin::settings()['billing_enabled'];
 	}
 
 	/* ---------------------------------------------------------------------
@@ -73,6 +82,9 @@ final class Billing {
 	}
 
 	public static function needs_payment( int $vendor_id ): bool {
+		if ( ! self::enabled() ) {
+			return false;
+		}
 		$due = self::due( $vendor_id );
 		return $due['onboarding'] > 0 || $due['monthly'] > 0;
 	}
@@ -94,6 +106,10 @@ final class Billing {
 
 	public function handle_start(): void {
 		[ $vendor_id, $vendor ] = $this->authorize_public();
+
+		if ( ! self::enabled() ) {
+			$this->render_page( __( 'Nic k zaplacení', 'nkz-woo-stripe-vendor-split' ), __( 'Platby za službu vyřizujeme fakturou. Díky!', 'nkz-woo-stripe-vendor-split' ), $vendor_id );
+		}
 
 		$due = self::due( $vendor_id );
 		if ( $due['onboarding'] <= 0 && $due['monthly'] <= 0 ) {

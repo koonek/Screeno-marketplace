@@ -90,6 +90,8 @@ final class Plugin {
 			'transfer_hook'                    => 'payment_complete',
 			'require_currency_match'           => 'yes',
 			'auto_reversal_on_full_refund'     => 'no',
+			// Platby Screenuj kartou – vypnuto: Screeno fakturuje prodejcům samo.
+			'billing_enabled'                  => 'no',
 			// Platby Screenuj – konečné částky v Kč (platforma není plátce DPH).
 			'billing_onboarding_fee'           => 2400.0,
 			'billing_monthly_rozjezd'          => 0.0,
