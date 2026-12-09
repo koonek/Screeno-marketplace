@@ -1,5 +1,7 @@
 # Screenuj – platby prodejců (onboarding + měsíční fee)
 
+> **Od verze 0.6.9 je vypnuté.** Screeno prodejcům fakturuje samo, takže se prodejci po onboardingu nic k zaplacení neukáže a box *Platby Screenuj* ani sloupec *Platby* v administraci nejsou vidět. Zapíná se ve **WooCommerce → Nastavení → Stripe Vendor Split → Platby prodejců (Screenuj) → Vybírat platby kartou**. Níže popsaný postup platí jen se zapnutou volbou.
+
 Od verze 0.6.8 platí prodejce kartou přes Stripe:
 
 | Balíček | Při onboardingu | Pak každý měsíc |
