@@ -50,6 +50,10 @@ final class Currency {
 		add_shortcode( 'nkzmp_currency', [ $this, 'switcher' ] );
 		add_action( 'woocommerce_review_order_before_payment', [ $this, 'pay_note' ] );
 		add_action( 'woocommerce_before_cart_totals', [ $this, 'pay_note' ] );
+		// Styl a volba měny hned v <head>: přepínač i ceny se vykreslí rovnou
+		// správně. Dřív přišel styl i zvýraznění až z patičky a přepínač při
+		// přechodu mezi stránkami blikal (a ceny v € se ukázaly nejdřív v Kč).
+		add_action( 'wp_head', [ $this, 'head' ], 1 );
 		add_action( 'wp_footer', [ $this, 'script' ], 30 );
 	}
 
@@ -281,6 +285,46 @@ final class Currency {
 		);
 	}
 
+	/** Hned v <head>: styl přepínače a zvolená měna (cookie / slovenský prohlížeč). */
+	public function head(): void {
+		if ( is_admin() ) {
+			return;
+		}
+		?>
+		<style>
+		/* Pevné rozměry – v hlavičce Elementoru by se jinak přepínač zvětšil
+		   podle písma hlavičky a přetékal přes sousední tlačítka. */
+		html body .nkzmp-cur{display:inline-flex!important;flex:0 0 auto;align-items:center;box-sizing:border-box;width:auto!important;height:22px;margin:0 4px;padding:1.5px!important;gap:0;border:1.5px solid #0060FF;border-radius:999px;background:#fff;vertical-align:middle;white-space:nowrap;font-size:12px!important;line-height:1!important;letter-spacing:0}
+		html body .nkzmp-cur button,html body .nkzmp-cur button:hover,html body .nkzmp-cur button:focus{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:26px;min-width:26px;height:16px;padding:0;text-align:center;border-radius:999px;cursor:pointer;font-family:inherit;font-size:11px!important;font-weight:600;line-height:1!important;color:#0060FF!important;-webkit-text-fill-color:currentColor}
+		html body .nkzmp-cur button.is-on,
+		html:not([data-nkzmp-currency]) body .nkzmp-cur button[data-cur="CZK"],
+		html[data-nkzmp-currency="CZK"] body .nkzmp-cur button[data-cur="CZK"],
+		html[data-nkzmp-currency="EUR"] body .nkzmp-cur button[data-cur="EUR"]{background:#0060FF!important;color:#fff!important}
+		/* Ceny v € schované, dokud je skript nepřepočítá (bez probliknutí Kč). */
+		html.nkzmp-cur-wait [data-nkzmp-czk]{visibility:hidden}
+		html body .nkzmp-cur button:focus-visible{outline:2px solid #0060FF;outline-offset:1px}
+		.elementor-widget-shortcode:has(.nkzmp-cur){width:auto;flex:0 0 auto}
+		.nkzmp-cur-note{margin:10px 0;padding:10px 14px;border-radius:10px;background:#eef4ff;font-size:14px;line-height:1.45}
+		.nkzmp-cur-note[hidden]{display:none}
+		</style>
+		<script>
+		(function () {
+			var d = document.documentElement, m = document.cookie.match( /(?:^|; )<?php echo esc_js( self::COOKIE ); ?>=([^;]*)/ ), cur = m ? m[1] : '';
+			if ( cur !== 'EUR' && cur !== 'CZK' ) {
+				var l = ( navigator.languages || [ navigator.language || '' ] ).join( ',' ).toLowerCase();
+				cur = /(^|,)sk/.test( l ) ? 'EUR' : 'CZK';
+				document.cookie = '<?php echo esc_js( self::COOKIE ); ?>=' + cur + ';path=/;max-age=31536000;samesite=lax';
+			}
+			d.setAttribute( 'data-nkzmp-currency', cur );
+			if ( cur === 'EUR' ) {
+				d.classList.add( 'nkzmp-cur-wait' );
+				setTimeout( function () { d.classList.remove( 'nkzmp-cur-wait' ); }, 3000 ); // pojistka
+			}
+		})();
+		</script>
+		<?php
+	}
+
 	public function script(): void {
 		if ( $this->printed || is_admin() ) {
 			return;
@@ -292,22 +336,11 @@ final class Currency {
 			'shop'   => function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'shop' ) : '',
 		];
 		?>
-		<style>
-		/* Pevné rozměry – v hlavičce Elementoru by se jinak přepínač zvětšil
-		   podle písma hlavičky a přetékal přes sousední tlačítka. */
-		html body .nkzmp-cur{display:inline-flex!important;flex:0 0 auto;align-items:center;box-sizing:border-box;width:auto!important;height:22px;margin:0 4px;padding:1.5px!important;gap:0;border:1.5px solid #0060FF;border-radius:999px;background:#fff;vertical-align:middle;white-space:nowrap;font-size:12px!important;line-height:1!important;letter-spacing:0}
-		html body .nkzmp-cur button,html body .nkzmp-cur button:hover,html body .nkzmp-cur button:focus{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:26px;min-width:26px;height:16px;padding:0;text-align:center;border-radius:999px;cursor:pointer;font-family:inherit;font-size:11px!important;font-weight:600;line-height:1!important;color:#0060FF!important;-webkit-text-fill-color:currentColor}
-		html body .nkzmp-cur button.is-on{background:#0060FF!important;color:#fff!important}
-		html body .nkzmp-cur button:focus-visible{outline:2px solid #0060FF;outline-offset:1px}
-		.elementor-widget-shortcode:has(.nkzmp-cur){width:auto;flex:0 0 auto}
-		.nkzmp-cur-note{margin:10px 0;padding:10px 14px;border-radius:10px;background:#eef4ff;font-size:14px;line-height:1.45}
-		.nkzmp-cur-note[hidden]{display:none}
-		</style>
 		<script>
 		(function () {
 			var C = <?php echo wp_json_encode( $cfg ); ?>;
 			function getCookie() { var m = document.cookie.match( new RegExp( '(?:^|; )' + C.cookie + '=([^;]*)' ) ); return m ? m[1] : ''; }
-			var cur = getCookie();
+			var cur = document.documentElement.getAttribute( 'data-nkzmp-currency' ) || getCookie();
 			if ( cur !== 'EUR' && cur !== 'CZK' ) {
 				var langs = ( navigator.languages || [ navigator.language || '' ] ).join( ',' ).toLowerCase();
 				cur = /(^|,)sk/.test( langs ) ? 'EUR' : 'CZK';
@@ -331,6 +364,7 @@ final class Currency {
 				} );
 				document.querySelectorAll( '[data-nkzmp-cur-note]' ).forEach( function ( n ) { n.hidden = cur !== 'EUR'; } );
 				document.documentElement.setAttribute( 'data-nkzmp-currency', cur );
+				document.documentElement.classList.remove( 'nkzmp-cur-wait' );
 			}
 			document.addEventListener( 'click', function ( e ) {
 				var b = e.target.closest && e.target.closest( '[data-nkzmp-cur] button' );
