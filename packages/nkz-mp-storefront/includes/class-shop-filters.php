@@ -100,6 +100,15 @@ final class ShopFilters {
 			return;
 		}
 		echo '<div class="nkzmp-shop-layout">';
+		// Řada tlačítek nahoře (výchozí rozvržení) hned od začátku: skript
+		// filtrů běží až po načtení stránky, do té doby se filtry ukazovaly
+		// jako sloupec vlevo se všemi kategoriemi a stránka pak poskočila.
+		// Třídu přidá vložený skript (bez JavaScriptu zůstane sloupec, ve
+		// kterém filtry fungují i bez skriptu).
+		$layout_setting = class_exists( Settings::class ) ? (string) ( Settings::get()['filters_layout'] ?? 'top' ) : 'top';
+		if ( $layout_setting !== 'side' ) {
+			echo '<script>document.currentScript.parentNode.classList.add("is-bar","is-prebar");</script>';
+		}
 
 		// Mobilní toggle (skrytý na desktopu přes CSS). Klíčový vzhled
 		// (modré tlačítko, modré řazení) i přímo ve stránce – na webu ho
@@ -297,6 +306,12 @@ final class ShopFilters {
 		html body .nkzmp-shop-layout.is-bar .nkzmp-bar-panel{display:none;position:absolute;top:calc(100% + 8px);left:0;z-index:60;width:340px;max-height:70vh;overflow:auto;padding:18px;background:#fff;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.14)}
 		html body .nkzmp-shop-layout.is-bar .nkzmp-filters__group.is-open > .nkzmp-bar-panel{display:block}
 		html body .nkzmp-shop-layout.is-bar .nkzmp-filters__group:last-child .nkzmp-bar-panel{left:auto;right:0}
+		/* Než skript vytvoří tlačítka: nadpis skupiny vypadá jako tlačítko,
+		   obsah skupiny skrytý – rozvržení se po spuštění skriptu nezmění. */
+		html body .nkzmp-shop-layout.is-prebar .nkzmp-filters__group:not(.has-panel):not(.nkzmp-filters__group--search):not(.nkzmp-filters__stock) > :not(legend){display:none!important}
+		html body .nkzmp-shop-layout.is-prebar .nkzmp-filters__group:not(.has-panel):not(.nkzmp-filters__group--search):not(.nkzmp-filters__stock) > legend{display:inline-flex!important;float:none!important;align-items:center;gap:8px;margin:0!important;padding:10px 16px!important;border:1.5px solid #d5dbe6!important;border-radius:999px!important;background:#fff!important;color:#111!important;-webkit-text-fill-color:#111!important;font-size:15px!important;font-weight:500!important;line-height:1.2!important;text-transform:none!important;letter-spacing:normal!important;cursor:pointer}
+		html body .nkzmp-shop-layout.is-prebar .nkzmp-filters__group:not(.has-panel) > legend em{display:none!important}
+		html body .nkzmp-shop-layout.is-prebar .nkzmp-filters__group:not(.has-panel):not(.nkzmp-filters__group--search):not(.nkzmp-filters__stock) > legend::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg)}
 		html body .nkzmp-shop-layout.is-bar .nkzmp-filters__group[data-nkzmp-group="cat"]:has(.is-multi) .nkzmp-bar-panel{width:620px}
 		html body .nkzmp-shop-layout.is-bar .nkzmp-filters .nkzmp-filters__list.nkzmp-filters__cattree.is-multi{display:block!important;columns:2;column-gap:32px}
 		html body .nkzmp-shop-layout.is-bar .nkzmp-filters .nkzmp-filters__cattree.is-multi > .nkzmp-filters__cat{break-inside:avoid;-webkit-column-break-inside:avoid;display:block;margin:0 0 14px!important}

@@ -46,7 +46,7 @@
 	/* ───────── Počítač: filtry jako řada tlačítek s nabídkou ───────── */
 
 	function setupBar() {
-		if ( form.getAttribute( 'data-layout' ) === 'side' ) { return; } // nastavení: filtry vlevo
+		if ( form.getAttribute( 'data-layout' ) === 'side' ) { layout.classList.remove( 'is-bar', 'is-prebar' ); return; } // nastavení: filtry vlevo
 		layout.classList.add( 'is-bar' );
 		form.querySelectorAll( 'fieldset.nkzmp-filters__group' ).forEach( function ( g ) {
 			if ( g.classList.contains( 'nkzmp-filters__group--search' ) || g.classList.contains( 'nkzmp-filters__stock' ) ) { return; }
@@ -79,6 +79,7 @@
 			if ( ! e.target.closest( '.nkzmp-filters__group.is-open' ) ) { closeBar(); }
 		} );
 		document.addEventListener( 'keydown', function ( e ) { if ( e.key === 'Escape' ) { closeBar(); } } );
+		layout.classList.remove( 'is-prebar' ); // tlačítka hotová
 	}
 
 	function closeBar() {

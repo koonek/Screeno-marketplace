@@ -196,6 +196,25 @@ const fresh = ( u ) => u + ( u.includes( '?' ) ? '&' : '?' ) + 'n=' + Date.now()
 	await go( '/kosik/', 1500 );
 	for ( const r of await p.$$( 'a.remove' ) ) { await r.click().catch( () => {} ); await p.waitForTimeout( 1800 ); }
 
+	// --- Obchod nesmí při načítání poskočit (filtry dřív naskočily jako
+	// sloupec vlevo a až skript je přeskládal do řady nahoře). Skript
+	// filtrů zdržíme a porovnáme polohu prvního produktu před a po.
+	{
+		const sc = await browser.newContext( { ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } } );
+		await sc.route( '**/shop-filters.js*', async ( r ) => { await new Promise( ( s ) => setTimeout( s, 3000 ) ); r.continue(); } );
+		const sp = await sc.newPage();
+		await sp.goto( fresh( B + '/obchod/' ), { waitUntil: 'commit', timeout: 60000 } );
+		await sp.waitForSelector( 'ul.products li.product', { timeout: 30000 } ); await sp.waitForTimeout( 800 );
+		const pos = () => sp.evaluate( () => { const r = document.querySelector( 'ul.products li.product' ).getBoundingClientRect(); return [ Math.round( r.left ), Math.round( r.top + scrollY ) ]; } );
+		const before = await pos();
+		await sp.waitForFunction( () => document.querySelector( '.nkzmp-bar-btn' ), { timeout: 20000 } ).catch( () => {} );
+		await sp.waitForTimeout( 600 );
+		const after = await pos();
+		const shift = Math.abs( after[ 0 ] - before[ 0 ] ) + Math.abs( after[ 1 ] - before[ 1 ] );
+		ok( shift <= 8, 'Obchod při načítání neposkočí', `posun prvního produktu ${ shift } px` );
+		await sc.close();
+	}
+
 	// --- Mobil
 	const m = await browser.newContext( { ...devices[ 'iPhone 13' ], ignoreHTTPSErrors: true } );
 	const mp = await m.newPage();
