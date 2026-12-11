@@ -159,6 +159,7 @@ final class WebhookController {
 			return;
 		}
 		update_post_meta( $vendor_id, NKZMP_BILLING_STATUS_META, 'canceled' );
+		Checkout::forget_interval( $vendor_id );
 		$this->suspend( $vendor_id, 'billing_subscription_canceled' );
 		$this->audit( 'billing.subscription_deleted', $vendor_id, 'Subscription canceled → suspend' );
 	}

@@ -33,6 +33,22 @@ final class VendorPage {
 		add_filter( 'pre_get_document_title', [ $this, 'maybe_title' ] );
 		// Vypneme legacy plugin block_single_vendor() — naše routing tu URL ovládá.
 		add_action( 'wp', [ $this, 'unhook_legacy_404' ], 5 );
+		// Profil značky je pro WordPress „jeden příspěvek" – adresu
+		// /vendor/<slug>/page/2/ proto bral jako chybnou a přesměroval (301)
+		// zpět na první stránku. Stránkování produktů pak nešlo použít.
+		add_filter( 'redirect_canonical', [ $this, 'keep_paged_url' ], 10, 2 );
+	}
+
+	/**
+	 * @param string|false $redirect
+	 * @param string       $requested
+	 * @return string|false
+	 */
+	public function keep_paged_url( $redirect, $requested = '' ) {
+		if ( get_query_var( 'nkzmp_vendor_slug' ) && (int) get_query_var( 'paged' ) > 1 ) {
+			return false;
+		}
+		return $redirect;
 	}
 
 	public function intercept_query( \WP_Query $q ): void {

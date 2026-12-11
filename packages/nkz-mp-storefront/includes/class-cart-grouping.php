@@ -114,7 +114,8 @@ final class CartGrouping {
 		// Souhrn vpravo navíc přepisuje cenu Packety na součet těchto sazeb
 		// (viz shipping/Plugin::override_packetery_cost), takže UI sedí.
 		// Vypnutí: add_filter( 'nkzmp/v1/cart/show_per_vendor_shipping', '__return_false' );
-		$shipping = [];
+		$shipping     = [];
+		$shipping_czk = []; // číselně – v eurech je přepočítá přepínač měny
 		if ( $has_shipping_mod && apply_filters( 'nkzmp/v1/cart/show_per_vendor_shipping', true ) ) {
 			// Cílová země kvůli příplatku do zahraničí – musí sedět s tím,
 			// co spočítá doprava v souhrnu, jinak se karty a celkem rozjedou.
@@ -128,7 +129,8 @@ final class CartGrouping {
 					? \NKZMP\Shipping\Rate::vendor_cost_for_package( (int) $vid_str, $products, $pseudo_package )
 					: \NKZMP\Shipping\Rate::vendor_package_cost( (int) $vid_str, $products );
 				if ( $cost > 0 ) {
-					$shipping[ $vid_str ] = trim( html_entity_decode( wp_strip_all_tags( wc_price( $cost ) ), ENT_QUOTES, 'UTF-8' ) );
+					$shipping[ $vid_str ]     = trim( html_entity_decode( wp_strip_all_tags( wc_price( $cost ) ), ENT_QUOTES, 'UTF-8' ) );
+					$shipping_czk[ $vid_str ] = round( (float) $cost, 2 );
 				} else {
 					$shipping[ $vid_str ] = (string) __( 'zdarma', 'nkz-mp-storefront' );
 				}
@@ -145,6 +147,8 @@ final class CartGrouping {
 		wp_localize_script( 'nkz-mp-cart-grouping', 'nkzmpCartGroups', [
 			'names'    => $names,
 			'shipping' => $shipping,
+			'shipCzk'  => (object) $shipping_czk,
+			'symbol'   => html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ),
 			'i18n'     => [
 				'package'  => __( 'Balíček od %s', 'nkz-mp-storefront' ),
 				'subtotal' => __( 'Mezisoučet prodejce', 'nkz-mp-storefront' ),

@@ -49,6 +49,11 @@ final class ShopFilters {
 		// čeho by se řadilo (hodnocení se na webu ani nesbírá).
 		add_filter( 'woocommerce_catalog_orderby', [ $this, 'orderby_options' ], 20 );
 		add_filter( 'woocommerce_default_catalog_orderby', [ $this, 'default_orderby' ], 20 );
+		// „Nejoblíbenější": stejný princip jako řazení podle ceny ve WooCommerce
+		// (vlastní ORDER BY v posts_clauses) – funguje v hlavním výpisu,
+		// v Elementor / shortcode výpisech i v AJAX filtrech.
+		add_filter( 'woocommerce_get_catalog_ordering_args', [ $this, 'favorites_catalog_args' ], 20, 2 );
+		add_filter( 'posts_clauses', [ $this, 'favorites_clauses' ], 20, 2 );
 
 		// Enqueue JS na shop/kategorie.
 		add_action( 'wp_enqueue_scripts', [ $this, 'enqueue' ], 20 );
@@ -95,6 +100,15 @@ final class ShopFilters {
 			return;
 		}
 		echo '<div class="nkzmp-shop-layout">';
+		// Řada tlačítek nahoře (výchozí rozvržení) hned od začátku: skript
+		// filtrů běží až po načtení stránky, do té doby se filtry ukazovaly
+		// jako sloupec vlevo se všemi kategoriemi a stránka pak poskočila.
+		// Třídu přidá vložený skript (bez JavaScriptu zůstane sloupec, ve
+		// kterém filtry fungují i bez skriptu).
+		$layout_setting = class_exists( Settings::class ) ? (string) ( Settings::get()['filters_layout'] ?? 'top' ) : 'top';
+		if ( $layout_setting !== 'side' ) {
+			echo '<script>document.currentScript.parentNode.classList.add("is-bar","is-prebar");</script>';
+		}
 
 		// Mobilní toggle (skrytý na desktopu přes CSS). Klíčový vzhled
 		// (modré tlačítko, modré řazení) i přímo ve stránce – na webu ho
@@ -168,6 +182,21 @@ final class ShopFilters {
 			$active = $current instanceof \WP_Term && (int) $current->term_id === (int) $t->term_id;
 			printf( '<li><a href="%s"%s>%s</a></li>', esc_url( $url ), $active ? ' class="is-active" aria-current="page"' : '', esc_html( $t->name ) );
 		}
+		// Dárkový průvodce (podle ceny, tipy, poukaz) jako další „kategorie"
+		// v obchodě – klient ho chtěl mít mezi kategoriemi.
+		if ( ! $current instanceof \WP_Term && class_exists( GiftGuide::class ) ) {
+			$gid = (int) get_option( GiftGuide::PAGE_FLAG, 0 );
+			if ( $gid > 0 && get_post_status( $gid ) === 'publish' ) {
+				printf( '<li class="nkzmp-catpills__gift"><a class="is-gift" href="%s">%s</a></li>', esc_url( GiftGuide::page_url() ), esc_html__( 'Tipy na dárky', 'nkz-mp-storefront' ) );
+			}
+		}
+		// Dárkový poukaz – jinak zapadne v kategorii „Ostatní".
+		if ( ! $current instanceof \WP_Term && class_exists( Voucher::class ) ) {
+			$vurl = Voucher::product_url();
+			if ( $vurl !== '' ) {
+				printf( '<li class="nkzmp-catpills__gift"><a class="is-voucher" href="%s">%s</a></li>', esc_url( $vurl ), esc_html__( 'Dárkový poukaz', 'nkz-mp-storefront' ) );
+			}
+		}
 		echo '</ul></nav>';
 		echo '<style>
 		.nkzmp-catpills{margin:0 0 20px}
@@ -175,13 +204,21 @@ final class ShopFilters {
 		html body .nkzmp-catpills a{display:inline-flex;align-items:center;padding:10px 18px;border-radius:999px;background:#f1f2f4;color:#111;-webkit-text-fill-color:#111;font-weight:600;font-size:15px;line-height:1.2;text-decoration:none!important;white-space:nowrap;transition:background .15s,color .15s}
 		html body .nkzmp-catpills a:hover{background:#e3e8f5;color:#0060FF;-webkit-text-fill-color:#0060FF}
 		html body .nkzmp-catpills a.is-active{background:#0060FF;color:#fff;-webkit-text-fill-color:#fff}
+		html body .nkzmp-catpills a.is-voucher{background:#0060FF;color:#fff;-webkit-text-fill-color:#fff}
+		html body .nkzmp-catpills a.is-voucher:hover{background:#004fd1;color:#fff;-webkit-text-fill-color:#fff}
+		html body .nkzmp-catpills a.is-gift{background:#fff;border:1.5px solid #0060FF;color:#0060FF;-webkit-text-fill-color:#0060FF}
+		html body .nkzmp-catpills a.is-gift:hover{background:#0060FF;color:#fff;-webkit-text-fill-color:#fff}
 		html body .nkzmp-catpills a.is-back{background:#fff;border:1.5px solid #d5dbe6;color:#111;-webkit-text-fill-color:#111}
 		html body .nkzmp-catpills a.is-back:hover{border-color:#0060FF;color:#0060FF;-webkit-text-fill-color:#0060FF}
 		@media (max-width:767px){
-		.nkzmp-catpills{margin:0 -16px 16px}
-		.nkzmp-catpills ul{flex-wrap:nowrap;overflow-x:auto;padding:2px 16px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
+		/* Bez záporných okrajů – odsazení šablony bývá menší než 16 px
+		   a řada pak rozšířila celou stránku (na iPhonu šla táhnout do strany). */
+		.nkzmp-catpills{margin:0 0 16px;max-width:100%}
+		.nkzmp-catpills ul{flex-wrap:nowrap;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
 		.nkzmp-catpills ul::-webkit-scrollbar{display:none}
 		.nkzmp-catpills li{flex:0 0 auto;scroll-snap-align:start}
+		/* Na mobilu by se dárky schovaly na konec řady za posouvání – dát je dopředu. */
+		.nkzmp-catpills li.nkzmp-catpills__gift{order:-1}
 		html body .nkzmp-catpills a{padding:9px 16px;font-size:14px}
 		}
 		</style>';
@@ -233,7 +270,7 @@ final class ShopFilters {
 				$scope['cat'] = [ $t->slug ];
 			}
 		}
-		$any = ! empty( $scope['cat'] ) || ! empty( $scope['vendor'] ) || $scope['min_price'] !== null || $scope['max_price'] !== null || $scope['instock'] || $scope['q'] !== '';
+		$any = ! empty( $scope['cat'] ) || ! empty( $scope['vendor'] ) || $scope['min_price'] !== null || $scope['max_price'] !== null || $scope['instock'] || ! empty( $scope['gift'] ) || $scope['q'] !== '';
 		self::$facets = $any ? self::facets( $scope ) : null;
 
 		// Vzhled přímo ve stránce (šablona jinak přebíjí tlačítka růžovou).
@@ -269,6 +306,12 @@ final class ShopFilters {
 		html body .nkzmp-shop-layout.is-bar .nkzmp-bar-panel{display:none;position:absolute;top:calc(100% + 8px);left:0;z-index:60;width:340px;max-height:70vh;overflow:auto;padding:18px;background:#fff;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.14)}
 		html body .nkzmp-shop-layout.is-bar .nkzmp-filters__group.is-open > .nkzmp-bar-panel{display:block}
 		html body .nkzmp-shop-layout.is-bar .nkzmp-filters__group:last-child .nkzmp-bar-panel{left:auto;right:0}
+		/* Než skript vytvoří tlačítka: nadpis skupiny vypadá jako tlačítko,
+		   obsah skupiny skrytý – rozvržení se po spuštění skriptu nezmění. */
+		html body .nkzmp-shop-layout.is-prebar .nkzmp-filters__group:not(.has-panel):not(.nkzmp-filters__group--search):not(.nkzmp-filters__stock) > :not(legend){display:none!important}
+		html body .nkzmp-shop-layout.is-prebar .nkzmp-filters__group:not(.has-panel):not(.nkzmp-filters__group--search):not(.nkzmp-filters__stock) > legend{display:inline-flex!important;float:none!important;align-items:center;gap:8px;margin:0!important;padding:10px 16px!important;border:1.5px solid #d5dbe6!important;border-radius:999px!important;background:#fff!important;color:#111!important;-webkit-text-fill-color:#111!important;font-size:15px!important;font-weight:500!important;line-height:1.2!important;text-transform:none!important;letter-spacing:normal!important;cursor:pointer}
+		html body .nkzmp-shop-layout.is-prebar .nkzmp-filters__group:not(.has-panel) > legend em{display:none!important}
+		html body .nkzmp-shop-layout.is-prebar .nkzmp-filters__group:not(.has-panel):not(.nkzmp-filters__group--search):not(.nkzmp-filters__stock) > legend::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg)}
 		html body .nkzmp-shop-layout.is-bar .nkzmp-filters__group[data-nkzmp-group="cat"]:has(.is-multi) .nkzmp-bar-panel{width:620px}
 		html body .nkzmp-shop-layout.is-bar .nkzmp-filters .nkzmp-filters__list.nkzmp-filters__cattree.is-multi{display:block!important;columns:2;column-gap:32px}
 		html body .nkzmp-shop-layout.is-bar .nkzmp-filters .nkzmp-filters__cattree.is-multi > .nkzmp-filters__cat{break-inside:avoid;-webkit-column-break-inside:avoid;display:block;margin:0 0 14px!important}
@@ -299,6 +342,7 @@ final class ShopFilters {
 
 		$this->render_search( $active['q'] );
 		$this->render_categories( $active['cat'] );
+		$this->render_gift( $active['gift'] );
 		$this->render_price( $active['min_price'], $active['max_price'] );
 		$this->render_vendors( $active['vendor'], (array) ( $active['cat'] ?? [] ) );
 		$this->render_stock( $active['instock'] );
@@ -460,7 +504,7 @@ final class ShopFilters {
 	}
 
 	private function render_price( ?int $min, ?int $max ): void {
-		$data = self::price_data();
+		$data = self::price_data( self::scope_term() );
 		if ( ! $data ) {
 			return;
 		}
@@ -539,24 +583,53 @@ final class ShopFilters {
 	 *
 	 * @return array{lo:int,hi:int,capped:bool,hist:int[]}|null
 	 */
-	private static function price_data(): ?array {
-		$key    = 'nkzmp_shop_price_hist';
+	/**
+	 * Kategorie, pro kterou se počítá stupnice ceny: stránka kategorie,
+	 * v AJAXu skrytý cat_scope. 0 = celý obchod.
+	 */
+	private static function scope_term(): int {
+		if ( ! wp_doing_ajax() && function_exists( 'is_product_category' ) && is_product_category() ) {
+			$t = get_queried_object();
+			return $t instanceof \WP_Term ? (int) $t->term_id : 0;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- jen čtení.
+		$slug = isset( $_POST['cat_scope'] ) ? sanitize_title( wp_unslash( (string) $_POST['cat_scope'] ) ) : '';
+		if ( $slug !== '' ) {
+			$t = get_term_by( 'slug', $slug, 'product_cat' );
+			return $t instanceof \WP_Term ? (int) $t->term_id : 0;
+		}
+		return 0;
+	}
+
+	/**
+	 * Stupnice a graf cen. Na stránce kategorie z cen té kategorie (vč.
+	 * podkategorií) – rozsah celého obchodu (79–19 000 Kč) byl u kategorie
+	 * nepoužitelný. Když má kategorie málo produktů, platí celý obchod.
+	 */
+	private static function price_data( int $term_id = 0 ): ?array {
+		$key    = 'nkzmp_shop_price_hist_' . $term_id . '_' . (int) get_option( 'nkzmp_shop_price_hist_v', 1 );
 		$cached = get_transient( $key );
 		if ( is_array( $cached ) && isset( $cached['lo'], $cached['hi'], $cached['hist'] ) ) {
 			return $cached;
 		}
 		global $wpdb;
+		$join = '';
+		if ( $term_id > 0 ) {
+			$terms = array_map( 'intval', array_merge( [ $term_id ], (array) get_term_children( $term_id, 'product_cat' ) ) );
+			$join  = " INNER JOIN {$wpdb->term_relationships} tr ON tr.object_id = p.ID
+			 INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id AND tt.taxonomy = 'product_cat' AND tt.term_id IN (" . implode( ',', $terms ) . ')';
+		}
 		$prices = array_map( 'floatval', (array) $wpdb->get_col(
 			"SELECT MIN(CAST(pm.meta_value AS DECIMAL(10,2)))
 			 FROM {$wpdb->postmeta} pm
-			 INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+			 INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id{$join}
 			 WHERE pm.meta_key = '_price' AND pm.meta_value != ''
 			   AND p.post_type = 'product' AND p.post_status = 'publish'
-			 GROUP BY pm.post_id"
+			 GROUP BY pm.post_id" // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- jen celá čísla.
 		) );
 		$prices = array_values( array_filter( $prices, static fn( $p ) => $p > 0 ) );
 		if ( count( $prices ) < 2 ) {
-			return null;
+			return $term_id > 0 ? self::price_data( 0 ) : null;
 		}
 		sort( $prices );
 		$lo  = max( 1, (int) floor( $prices[0] ) );
@@ -569,7 +642,7 @@ final class ShopFilters {
 			$hi = $max;
 		}
 		if ( $hi <= $lo ) {
-			return null;
+			return $term_id > 0 ? self::price_data( 0 ) : null;
 		}
 		$buckets = 40;
 		$hist    = array_fill( 0, $buckets, 0 );
@@ -691,18 +764,26 @@ final class ShopFilters {
 		// Bez „oblíbenosti" a „hodnocení"; výchozí jsou Novinky (obchod
 		// postupně přibývá), takže ruční „Výchozí třídění" taky pryč.
 		unset( $options['popularity'], $options['rating'], $options['menu_order'] );
-		$out = [ 'date' => __( 'Novinky', 'nkz-mp-storefront' ) ];
+		$out = [
+			'mix'       => __( 'Mix značek', 'nkz-mp-storefront' ),
+			'date'      => __( 'Novinky', 'nkz-mp-storefront' ),
+			'favorites' => __( 'Nejoblíbenější', 'nkz-mp-storefront' ),
+		];
 		foreach ( $options as $k => $label ) {
-			if ( $k !== 'date' ) {
+			if ( ! isset( $out[ $k ] ) ) {
 				$out[ $k ] = $label;
 			}
 		}
 		return $out;
 	}
 
-	/** Výchozí řazení: Novinky (nejnovější nahoře). */
+	/**
+	 * Výchozí řazení: „Mix značek" (střídání značek, každý den jinak),
+	 * nebo Novinky – podle Nastavení → Obchod.
+	 */
 	public function default_orderby( $orderby ): string {
-		return in_array( (string) $orderby, [ 'popularity', 'rating', 'menu_order', '' ], true ) ? 'date' : (string) $orderby;
+		$default = class_exists( Settings::class ) && ( Settings::get()['default_sort'] ?? 'mix' ) === 'date' ? 'date' : 'mix';
+		return in_array( (string) $orderby, [ 'popularity', 'rating', 'menu_order', 'date', '' ], true ) ? $default : (string) $orderby;
 	}
 
 	/** Bez diakritiky a malými písmeny – ať „sperky" najde „Šperky". */
@@ -780,6 +861,53 @@ final class ShopFilters {
 		<?php
 	}
 
+	/**
+	 * „Tipy na dárky" – produkty se štítkem tip-na-darek (stejný výběr jako
+	 * na stránce Dárky). Klient chtěl volbu přímo ve filtru pod kategoriemi.
+	 */
+	private function render_gift( bool $on ): void {
+		// Oddíl „Dárky" pod kategoriemi (klient: v panelu filtrů na mobilu
+		// je to vidět líp než tlačítka v řadě kategorií nahoře).
+		$links = [];
+		if ( class_exists( GiftGuide::class ) ) {
+			$gid = (int) get_option( GiftGuide::PAGE_FLAG, 0 );
+			if ( $gid > 0 && get_post_status( $gid ) === 'publish' ) {
+				$links[] = [ GiftGuide::page_url(), __( 'Tipy na dárky', 'nkz-mp-storefront' ) ];
+			}
+		}
+		if ( class_exists( Voucher::class ) && Voucher::product_url() !== '' ) {
+			$links[] = [ Voucher::product_url(), __( 'Dárkový poukaz', 'nkz-mp-storefront' ) ];
+		}
+		// Filtr „jen tipy na dárek" – jen když nějaký produkt má štítek.
+		$tag  = ( class_exists( GiftGuide::class ) && taxonomy_exists( 'product_tag' ) ) ? get_term_by( 'slug', GiftGuide::TAG, 'product_tag' ) : null;
+		$with_filter = $tag instanceof \WP_Term && (int) $tag->count > 0;
+		if ( ! $links && ! $with_filter ) {
+			return;
+		}
+		echo '<fieldset class="nkzmp-filters__group nkzmp-filters__gift" data-nkzmp-group="gift">';
+		echo '<legend>' . esc_html__( 'Dárky', 'nkz-mp-storefront' ) . '</legend>';
+		if ( $with_filter ) {
+			printf(
+				'<label class="nkzmp-filters__switch"><input type="checkbox" name="gift" value="1"%1$s> <span>%2$s</span></label>',
+				$on ? ' checked' : '',
+				esc_html__( 'Jen tipy na dárek', 'nkz-mp-storefront' )
+			);
+		}
+		if ( $links ) {
+			echo '<ul class="nkzmp-filters__giftlinks">';
+			foreach ( $links as [ $url, $label ] ) {
+				printf( '<li><a href="%s">%s <span aria-hidden="true">→</span></a></li>', esc_url( $url ), esc_html( $label ) );
+			}
+			echo '</ul>';
+		}
+		echo '</fieldset>';
+		echo '<style>
+		.nkzmp-filters__giftlinks{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+		html body .nkzmp-filters__giftlinks a{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-radius:12px;background:#f1f5ff;color:#0060FF;-webkit-text-fill-color:#0060FF;font-weight:600;font-size:15px;text-decoration:none!important}
+		html body .nkzmp-filters__giftlinks a:hover{background:#0060FF;color:#fff;-webkit-text-fill-color:#fff}
+		</style>';
+	}
+
 	private function render_stock( bool $on ): void {
 		echo '<fieldset class="nkzmp-filters__group nkzmp-filters__stock" data-nkzmp-group="instock">';
 		printf(
@@ -791,6 +919,52 @@ final class ShopFilters {
 	}
 
 	/* ───────────────────────── Query aplikace ───────────────────────── */
+
+	/**
+	 * @param array  $args
+	 * @param string $orderby
+	 */
+	public function favorites_catalog_args( $args, $orderby = '' ): array {
+		$args = (array) $args;
+		if ( strtolower( (string) $orderby ) === 'favorites' ) {
+			$args['orderby']  = 'nkzmp_fav';
+			$args['order']    = 'DESC';
+			$args['meta_key'] = '';
+		} elseif ( strtolower( (string) $orderby ) === 'mix' ) {
+			$args['orderby']  = 'nkzmp_mix';
+			$args['order']    = 'ASC';
+			$args['meta_key'] = '';
+		}
+		return $args;
+	}
+
+	/**
+	 * ORDER BY počet srdíček (meta _nkzmp_fav_count), při shodě novější.
+	 * LEFT JOIN, aby produkty bez srdíček zůstaly ve výpisu (na konci).
+	 *
+	 * @param array     $clauses
+	 * @param \WP_Query $q
+	 */
+	public function favorites_clauses( $clauses, $q ): array {
+		$clauses = (array) $clauses;
+		if ( $q instanceof \WP_Query && $q->get( 'orderby' ) === 'nkzmp_mix' ) {
+			global $wpdb;
+			$ids = array_map( 'intval', self::mix_ids() );
+			if ( $ids ) {
+				$list = implode( ',', $ids );
+				// Produkty mimo seznam (právě přidané) na konec, nejnovější první.
+				$clauses['orderby'] = "FIELD( {$wpdb->posts}.ID, {$list} ) = 0, FIELD( {$wpdb->posts}.ID, {$list} ), {$wpdb->posts}.post_date DESC";
+			}
+			return $clauses;
+		}
+		if ( ! $q instanceof \WP_Query || $q->get( 'orderby' ) !== 'nkzmp_fav' ) {
+			return $clauses;
+		}
+		global $wpdb;
+		$clauses['join']   .= " LEFT JOIN {$wpdb->postmeta} nkzmp_fav ON ( nkzmp_fav.post_id = {$wpdb->posts}.ID AND nkzmp_fav.meta_key = '_nkzmp_fav_count' )";
+		$clauses['orderby'] = "CAST( COALESCE( nkzmp_fav.meta_value, '0' ) AS UNSIGNED ) DESC, {$wpdb->posts}.post_date DESC, {$wpdb->posts}.ID DESC";
+		return $clauses;
+	}
 
 	public function apply_to_query( \WP_Query $q ): void {
 		// fires jen pro hlavní product query (woocommerce_product_query).
@@ -981,7 +1155,7 @@ final class ShopFilters {
 			}
 		}
 
-		$data = self::price_data();
+		$data = self::price_data( self::scope_term() );
 		if ( $data ) {
 			$ids  = self::matching_ids( array_merge( $f, [ 'min_price' => null, 'max_price' => null ] ) );
 			$hist = array_fill( 0, count( $data['hist'] ), 0 );
@@ -1035,8 +1209,14 @@ final class ShopFilters {
 		$max = isset( $src['max_price'] ) && $src['max_price'] !== '' ? (int) $src['max_price'] : null;
 
 		$instock = ! empty( $src['instock'] );
+		$gift    = ! empty( $src['gift'] );
 
 		$q = isset( $src['q'] ) ? sanitize_text_field( wp_unslash( (string) $src['q'] ) ) : '';
+		// Hledání z hlavičky webu (?s=šperky) – převzít do filtru, jinak se
+		// při stránkování / změně filtru hledané slovo ztratí.
+		if ( $q === '' && isset( $src['s'] ) && ! is_array( $src['s'] ) ) {
+			$q = sanitize_text_field( wp_unslash( (string) $src['s'] ) );
+		}
 		$q = trim( mb_substr( $q, 0, 100 ) );
 
 		return [
@@ -1045,6 +1225,7 @@ final class ShopFilters {
 			'min_price' => $min,
 			'max_price' => $max,
 			'instock'   => $instock,
+			'gift'      => $gift,
 			'q'         => $q,
 		];
 	}
@@ -1056,6 +1237,15 @@ final class ShopFilters {
 	private static function build_clauses( array $f ): array {
 		$tax  = [];
 		$meta = [];
+
+		if ( ! empty( $f['gift'] ) && class_exists( GiftGuide::class ) ) {
+			$tax[] = [
+				'taxonomy' => 'product_tag',
+				'field'    => 'slug',
+				'terms'    => [ GiftGuide::TAG ],
+				'operator' => 'IN',
+			];
+		}
 
 		if ( ! empty( $f['cat'] ) ) {
 			$tax[] = [
@@ -1105,6 +1295,96 @@ final class ShopFilters {
 		return [ 'tax_query' => $tax, 'meta_query' => $meta ];
 	}
 
+	/**
+	 * Pořadí „Mix značek": produkty každé značky rozprostřené po celém
+	 * výpisu (viz mix_order), každý den jinak. Za sebou tak nejdou produkty
+	 * jedné značky (20 dřevěných misek); během dne je pořadí stejné, takže
+	 * stránkování neopakuje ani nevynechává produkty.
+	 *
+	 * @return int[]
+	 */
+	public static function mix_ids(): array {
+		$seed = (int) wp_date( 'Ymd' );
+		$key  = 'nkzmp_mix_' . $seed . '_' . (int) get_option( 'nkzmp_latest_products_v', 1 );
+		$hit  = get_transient( $key );
+		if ( is_array( $hit ) ) {
+			return $hit;
+		}
+		$ids = get_posts( [
+			'post_type'        => 'product',
+			'post_status'      => 'publish',
+			'fields'           => 'ids',
+			'posts_per_page'   => 2000,
+			'orderby'          => 'ID',
+			'order'            => 'ASC',
+			'no_found_rows'    => true,
+			'suppress_filters' => true,
+		] );
+		$ids = array_map( 'intval', (array) $ids );
+		if ( $ids ) {
+			update_meta_cache( 'post', $ids );
+		}
+		$buckets = [];
+		foreach ( $ids as $pid ) {
+			$vid = (int) get_post_meta( $pid, '_nkzmp_vendor_id', true ) ?: (int) get_post_meta( $pid, '_nkv_vendor_id', true );
+			$buckets[ $vid ][] = $pid;
+		}
+		$out = self::mix_order( $buckets, $seed );
+		set_transient( $key, $out, DAY_IN_SECONDS );
+		return $out;
+	}
+
+	/**
+	 * Deterministické míchání (testovatelné bez WordPressu).
+	 *
+	 * Každá značka se rozprostře rovnoměrně po celém výpisu: k-tý z jejích
+	 * n produktů dostane pozici (k + náhoda) / n. Značka s 20 miskami ze
+	 * 400 produktů tak přijde zhruba každý 20. produkt – ne 20× za sebou
+	 * a ani nahromaděně na posledních stránkách. Pořadí produktů značky
+	 * a náhoda se mění podle dne (seed). Nakonec se rozdělí sousední
+	 * produkty stejné značky, kde to jde.
+	 *
+	 * @param array<int,int[]> $buckets značka => produkty
+	 * @return int[]
+	 */
+	public static function mix_order( array $buckets, int $seed ): array {
+		$rand = static function () use ( &$seed ): float {
+			$seed = ( $seed * 1103515245 + 12345 ) & 0x7fffffff; // LCG – stejné na všech serverech
+			return $seed / 2147483648;
+		};
+		ksort( $buckets );
+		$items = [];
+		foreach ( $buckets as $v => $list ) {
+			$list = array_values( $list );
+			for ( $i = count( $list ) - 1; $i > 0; $i-- ) { // zamíchat produkty značky
+				$j = (int) floor( $rand() * ( $i + 1 ) );
+				[ $list[ $i ], $list[ $j ] ] = [ $list[ $j ], $list[ $i ] ];
+			}
+			$n = count( $list );
+			foreach ( $list as $k => $pid ) {
+				$items[] = [ ( $k + $rand() ) / $n, (int) $v, (int) $pid ];
+			}
+		}
+		usort( $items, static fn( $a, $b ) => $a[0] <=> $b[0] ?: $a[2] <=> $b[2] );
+
+		// Sousedy stejné značky rozdělit: najít dál produkt jiné značky a
+		// přesunout ho mezi ně (jen když nevytvoří novou dvojici).
+		$c = count( $items );
+		for ( $i = 1; $i < $c; $i++ ) {
+			if ( $items[ $i ][1] !== $items[ $i - 1 ][1] ) {
+				continue;
+			}
+			for ( $j = $i + 1; $j < $c; $j++ ) {
+				if ( $items[ $j ][1] !== $items[ $i - 1 ][1] && ( $i + 1 >= $c || $items[ $j ][1] !== $items[ $i ][1] ) ) {
+					$moved = array_splice( $items, $j, 1 );
+					array_splice( $items, $i, 0, $moved );
+					break;
+				}
+			}
+		}
+		return array_map( static fn( $it ) => $it[2], $items );
+	}
+
 	/** Řazení – mapuje WC orderby na WP_Query args. */
 	private static function ordering_args( string $orderby ): array {
 		$orderby = $orderby !== '' ? $orderby : (string) apply_filters( 'woocommerce_default_catalog_orderby', get_option( 'woocommerce_default_catalog_orderby', 'menu_order' ) );
@@ -1115,6 +1395,10 @@ final class ShopFilters {
 				return [ 'orderby' => 'meta_value_num', 'meta_key' => '_price', 'order' => 'DESC' ];
 			case 'date':
 				return [ 'orderby' => 'date', 'order' => 'DESC' ];
+			case 'favorites':
+				return [ 'orderby' => 'nkzmp_fav', 'order' => 'DESC' ];
+			case 'mix':
+				return [ 'orderby' => 'nkzmp_mix', 'order' => 'ASC' ];
 			case 'popularity':
 				return [ 'orderby' => 'meta_value_num', 'meta_key' => 'total_sales', 'order' => 'DESC' ];
 			case 'rating':
@@ -1193,7 +1477,7 @@ final class ShopFilters {
 	 * Prodejce, který v obchodě reálně prodává: schválený (ne pozastavený /
 	 * čekající) a – je-li zapnuté členství – se zaplaceným členstvím.
 	 */
-	private static function vendor_visible( int $vid ): bool {
+	public static function vendor_visible( int $vid ): bool {
 		$status = (string) get_post_meta( $vid, '_nkzmp_vendor_status', true );
 		if ( '' === $status ) {
 			$status = (string) get_post_meta( $vid, '_nkv_vendor_status', true );
@@ -1206,6 +1490,8 @@ final class ShopFilters {
 	public static function forget_cache(): void {
 		delete_transient( 'nkzmp_shop_price_bounds' );
 		delete_transient( 'nkzmp_shop_price_hist' );
+		// Stupnice po kategoriích – nová verze klíče zneplatní všechny naráz.
+		update_option( 'nkzmp_shop_price_hist_v', (int) get_option( 'nkzmp_shop_price_hist_v', 1 ) + 1, false );
 		SearchBoost::forget();
 		delete_transient( 'nkzmp_shop_product_vendors' );
 	}

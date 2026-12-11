@@ -92,11 +92,15 @@
 			first.parentNode.insertBefore(head, first);
 
 			// Per-vendor mezisoučet (sečti .product-subtotal / .product-total z řádků).
-			var sum = 0, found = false;
+			// Částky bereme z data-nkzmp-czk (hodnota v Kč) – text může být
+			// už přepočtený na eura a mezisoučet by pak byl ve špatné měně.
+			var sum = 0, found = false, allCzk = true;
 			groups[vid].forEach(function (row) {
 				var cell = row.querySelector('.product-subtotal') || row.querySelector('.product-total');
 				if (cell) {
-					var amt = parseAmount(cell.textContent);
+					var tagged = cell.querySelector('[data-nkzmp-czk]');
+					var amt = tagged ? parseFloat(tagged.getAttribute('data-nkzmp-czk')) : parseAmount(cell.textContent);
+					if (!tagged) { allCzk = false; }
 					if (!isNaN(amt)) { sum += amt; found = true; }
 				}
 			});
@@ -108,14 +112,15 @@
 				sc.colSpan = colCount;
 				var html = '<span class="nkzmp-group-sub__row">'
 					+ '<span class="nkzmp-group-sub__label">' + escapeHtml(data.i18n.subtotal || '') + '</span>'
-					+ '<span class="nkzmp-group-sub__amount">' + formatAmount(sum) + '</span>'
+					+ '<span class="nkzmp-group-sub__amount">' + (allCzk ? czkAmount(sum) : formatAmount(sum)) + '</span>'
 					+ '</span>';
 				// Per-vendor poštovné (pokud máme).
 				var ship = data.shipping && Object.prototype.hasOwnProperty.call(data.shipping, vid) ? data.shipping[vid] : null;
+				var shipCzk = data.shipCzk && Object.prototype.hasOwnProperty.call(data.shipCzk, vid) ? parseFloat(data.shipCzk[vid]) : NaN;
 				if (ship) {
 					html += '<span class="nkzmp-group-sub__row nkzmp-group-sub__ship">'
 						+ '<span class="nkzmp-group-sub__label">' + escapeHtml(data.i18n.shipping || '') + '</span>'
-						+ '<span class="nkzmp-group-sub__amount">' + escapeHtml(ship) + '</span>'
+						+ '<span class="nkzmp-group-sub__amount">' + (isNaN(shipCzk) ? escapeHtml(ship) : czkAmount(shipCzk)) + '</span>'
 						+ '</span>';
 				}
 				sc.innerHTML = html;
@@ -155,6 +160,14 @@
 			return '<span class="woocommerce-Price-amount amount">' + currencyTemplate.replace('%s', s) + '</span>';
 		}
 		return s;
+	}
+
+	// Částka v Kč ve stejném značení jako wc_price() – přepínač měny ji
+	// podle data-nkzmp-czk zobrazí v eurech.
+	function czkAmount(num) {
+		var s = num.toLocaleString('cs-CZ', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).replace(/\s/g, '\u00a0');
+		return '<span class="woocommerce-Price-amount amount" data-nkzmp-czk="' + (Math.round(num * 100) / 100) + '"><bdi>'
+			+ s + '\u00a0<span class="woocommerce-Price-currencySymbol">' + escapeHtml(data.symbol || 'Kč') + '</span></bdi></span>';
 	}
 
 	function escapeHtml(str) {

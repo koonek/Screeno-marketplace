@@ -234,7 +234,7 @@ final class Assets {
 			. '.elementor-widget-woocommerce-product-meta a'
 			. '{font-family:' . $stack . ' !important;}';
 
-		return (string) apply_filters( 'nkzmp/v1/storefront/font_face_css', $css, $woff2, $family );
+		return (string) apply_filters( 'nkzmp/v1/storefront/font_face_css', $css, (string) ( $f['src'] ?? '' ), $family );
 	}
 
 	/** Vynutí WC styling – idempotentní. */
