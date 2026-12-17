@@ -33,6 +33,8 @@ final class CartGrouping {
 		add_filter( 'woocommerce_cart_item_class', [ $this, 'row_class' ], 10, 3 );
 		add_filter( 'woocommerce_cart_item_name', [ $this, 'tag_name' ], 10, 3 );
 		add_action( 'wp_enqueue_scripts', [ $this, 'enqueue' ], 20 );
+		add_action( 'woocommerce_review_order_after_order_total', [ $this, 'data_row' ] );
+		add_action( 'woocommerce_cart_totals_after_order_total', [ $this, 'data_row' ] );
 
 		// Skryj WC kalkulačku dopravy v košíku ("Změnit adresu" / Země /
 		// Město / PSČ). AOZ jede výhradně Zásilkovnu – výdejnu vybírá widget
@@ -81,6 +83,19 @@ final class CartGrouping {
 			return;
 		}
 
+		wp_register_script( 'nkz-mp-cart-grouping', NKZMP_STOREFRONT_URL . 'assets/cart-grouping.js', [], NKZMP_STOREFRONT_VERSION, true );
+		wp_localize_script( 'nkz-mp-cart-grouping', 'nkzmpCartGroups', self::data() );
+		wp_enqueue_script( 'nkz-mp-cart-grouping' );
+	}
+
+
+	/**
+	 * Data pro seskupení (názvy prodejců, poštovné po balíčcích, poznámka
+	 * k zásilce přes hranice). Posílá se při načtení stránky a znovu
+	 * v obnovovaném souhrnu košíku / pokladny – po změně země nebo dopravy
+	 * se tak přepočítá i poštovné u jednotlivých balíčků.
+	 */
+	public static function data(): array {
 		// Mapa vendorId → název + fyzické produkty per vendor (pro výpočet dopravy).
 		$names           = [ '0' => (string) apply_filters( 'nkzmp/v1/storefront/platform_label', __( 'Obchod', 'nkz-mp-storefront' ) ) ];
 		$vendor_products = [];
@@ -116,6 +131,7 @@ final class CartGrouping {
 		// Vypnutí: add_filter( 'nkzmp/v1/cart/show_per_vendor_shipping', '__return_false' );
 		$shipping     = [];
 		$shipping_czk = []; // číselně – v eurech je přepočítá přepínač měny
+		$ship_note    = []; // vendor => [ příplatek Kč, text ] u zásilky přes hranice
 		if ( $has_shipping_mod && apply_filters( 'nkzmp/v1/cart/show_per_vendor_shipping', true ) ) {
 			// Cílová země kvůli příplatku do zahraničí – musí sedět s tím,
 			// co spočítá doprava v souhrnu, jinak se karty a celkem rozjedou.
@@ -131,6 +147,18 @@ final class CartGrouping {
 				if ( $cost > 0 ) {
 					$shipping[ $vid_str ]     = trim( html_entity_decode( wp_strip_all_tags( wc_price( $cost ) ), ENT_QUOTES, 'UTF-8' ) );
 					$shipping_czk[ $vid_str ] = round( (float) $cost, 2 );
+					// Zásilka přes hranice – zákazník má vědět, proč je doprava dražší.
+					$dest  = (string) ( $pseudo_package['destination']['country'] ?? '' );
+					$extra = method_exists( \NKZMP\Shipping\Rate::class, 'cross_border_surcharge' ) ? (float) \NKZMP\Shipping\Rate::cross_border_surcharge( (int) $vid_str, $dest ) : 0.0;
+					if ( $extra > 0 ) {
+						$from = \NKZMP\Shipping\Rate::vendor_country( (int) $vid_str );
+						$ship_note[ $vid_str ] = [
+							round( $extra, 2 ),
+							$from === 'SK'
+								? __( 'Dražší doprava: zásilka jede ze Slovenska. Příplatek', 'nkz-mp-storefront' )
+								: __( 'Dražší doprava: zásilka jede do zahraničí. Příplatek', 'nkz-mp-storefront' ),
+						];
+					}
 				} else {
 					$shipping[ $vid_str ] = (string) __( 'zdarma', 'nkz-mp-storefront' );
 				}
@@ -143,19 +171,26 @@ final class CartGrouping {
 			}
 		}
 
-		wp_register_script( 'nkz-mp-cart-grouping', NKZMP_STOREFRONT_URL . 'assets/cart-grouping.js', [], NKZMP_STOREFRONT_VERSION, true );
-		wp_localize_script( 'nkz-mp-cart-grouping', 'nkzmpCartGroups', [
+		return [
 			'names'    => $names,
 			'shipping' => $shipping,
 			'shipCzk'  => (object) $shipping_czk,
+			'shipNote' => (object) $ship_note,
 			'symbol'   => html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ),
 			'i18n'     => [
 				'package'  => __( 'Balíček od %s', 'nkz-mp-storefront' ),
 				'subtotal' => __( 'Mezisoučet prodejce', 'nkz-mp-storefront' ),
 				'shipping' => __( '+ Poštovné', 'nkz-mp-storefront' ),
 			],
-		] );
-		wp_enqueue_script( 'nkz-mp-cart-grouping' );
+		];
+	}
+
+	/** Aktuální data do obnovovaného souhrnu (košík i pokladna). */
+	public function data_row(): void {
+		if ( ! WC()->cart ) {
+			return;
+		}
+		echo '<tr class="nkzmp-cartgroups-data" hidden><td colspan="2"><script type="application/json" data-nkzmp-cartgroups>' . wp_json_encode( self::data() ) . '</script></td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 	}
 
 	/**

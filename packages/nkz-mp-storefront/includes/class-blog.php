@@ -236,11 +236,13 @@ final class Blog {
 		<style>
 		.nkzmp-blog,.nkzmp-post,body.nkzmp-blog-single .entry-title,body.nkzmp-blog-single .page-header h1{--nb-accent:var(--nkzmp-color-accent,#0060FF);--nb-font:'Fabio XM AOZ','Fabio XM static',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-family:var(--nb-font)}
 		.nkzmp-blog{margin:0 auto;max-width:1200px}
+		/* Všechny fotky blogu v jednom poměru 3:2 (výpis, náhled článku
+		   i fotky v textu) – ať je jedno, jak velkou fotku kdo nahraje. */
 		/* Detail článku ve stylu webu: značkové písmo, modré nadpisy a odkazy
 		   (šablona jinak dává systémové písmo, šedý text a růžové odkazy). */
 		body.nkzmp-blog-single .entry-title,body.nkzmp-blog-single .page-header h1{max-width:900px;color:var(--nb-accent);font-size:clamp(32px,5vw,48px);line-height:1.12;font-weight:500;letter-spacing:-.01em;margin:0 0 14px}
 		.nkzmp-post__cover{margin:0 0 32px;max-width:900px}
-		.nkzmp-post__cover img{display:block;width:100%;height:auto;max-height:560px;object-fit:cover;border-radius:16px}
+		.nkzmp-post__cover img{display:block;width:100%!important;height:auto!important;max-height:none!important;aspect-ratio:3/2!important;object-fit:cover;border-radius:16px}
 		.nkzmp-post__text{color:#111}
 		.nkzmp-post__text p,.nkzmp-post__text li{color:#111}
 		.nkzmp-post__text h2,.nkzmp-post__text h3,.nkzmp-post__text h4{font-family:var(--nb-font);color:var(--nb-accent);font-weight:500;letter-spacing:-.01em}
@@ -252,8 +254,8 @@ final class Blog {
 		.nkzmp-blog__rubrics a.is-on,.nkzmp-blog__rubrics a:hover{background:#111;color:#fff}
 		.nkzmp-blog__grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 24px}
 		.nkzmp-blog__card{display:flex;flex-direction:column;gap:14px;min-width:0}
-		.nkzmp-blog__img{display:block;aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:#f3f1ec}
-		.nkzmp-blog__img img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .4s ease}
+		.nkzmp-blog__img{display:block;aspect-ratio:3/2;border-radius:12px;overflow:hidden;background:#f3f1ec}
+		.nkzmp-blog__img img{width:100%!important;height:100%!important;max-height:none!important;object-fit:cover;display:block;transition:transform .4s ease}
 		.nkzmp-blog__card:hover .nkzmp-blog__img img{transform:scale(1.03)}
 		.nkzmp-blog__body{display:flex;flex-direction:column;gap:8px}
 		.nkzmp-blog__meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0;font-size:13px;color:rgba(17,17,17,.6)}
@@ -264,7 +266,7 @@ final class Blog {
 		.nkzmp-blog__title a:hover{text-decoration:underline;text-underline-offset:3px}
 		.nkzmp-blog__excerpt{margin:0;font-size:15px;line-height:1.55;color:rgba(17,17,17,.72)}
 		.nkzmp-blog__card.is-big{grid-column:1/-1;display:grid;grid-template-columns:3fr 2fr;gap:32px;align-items:center}
-		.nkzmp-blog__card.is-big .nkzmp-blog__img{aspect-ratio:16/10}
+		.nkzmp-blog__card.is-big .nkzmp-blog__img{aspect-ratio:3/2}
 		.nkzmp-blog__card.is-big .nkzmp-blog__title{font-size:34px}
 		.nkzmp-blog__card.is-big .nkzmp-blog__excerpt{font-size:17px}
 		.nkzmp-blog__empty{padding:40px 0;font-size:17px;color:rgba(17,17,17,.6)}
@@ -274,7 +276,10 @@ final class Blog {
 		.nkzmp-post{--nb-accent:var(--nkzmp-color-accent,#0060FF)}
 		.nkzmp-post__meta{margin:0 0 24px}
 		.nkzmp-post__text{max-width:720px;font-size:18px;line-height:1.7}
-		.nkzmp-post__text img{max-width:100%;height:auto;border-radius:12px}
+		.nkzmp-post__text img{display:block;width:100%!important;max-width:100%;height:auto!important;max-height:none!important;aspect-ratio:3/2!important;object-fit:cover;border-radius:12px;margin:1.4em 0}
+		.nkzmp-post__text figure{margin:1.4em 0;max-width:100%}
+		.nkzmp-post__text figure img{margin:0}
+		.nkzmp-post__text figcaption{margin:8px 0 0;font-size:14px;color:rgba(17,17,17,.6)}
 		.nkzmp-post__text h2{font-size:28px;line-height:1.25;margin:1.6em 0 .5em}
 		.nkzmp-post__text h3{font-size:22px;margin:1.4em 0 .4em}
 		.nkzmp-post__text blockquote{margin:1.5em 0;padding:4px 0 4px 20px;border-left:3px solid var(--nb-accent);font-size:20px}

@@ -3,7 +3,7 @@
 Po každém nahrání nové verze AoZ na web (a promazání Cloudflare):
 
 ```
-node scripts/smoke/live-smoke.js https://artofzivot.cz --expect-version 1.10.3
+node scripts/smoke/live-smoke.js https://artofzivot.cz --expect-version 1.10.4
 ```
 
 Test v prohlížeči projde místa, kde se v minulosti opakovaně objevovaly

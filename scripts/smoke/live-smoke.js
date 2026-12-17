@@ -155,6 +155,17 @@ const fresh = ( u ) => u + ( u.includes( '?' ) ? '&' : '?' ) + 'n=' + Date.now()
 		ok( st === 200 && ( ! sel || ( await p.$( sel ) ) ), name, 'HTTP ' + st );
 	}
 
+	// --- Blog: všechny fotky v poměru 3:2 (výpis i náhled článku)
+	await go( '/blog/', 1500 );
+	const blogRatios = await p.$$eval( '.nkzmp-blog__img img', ( a ) => a.map( ( i ) => { const r = i.getBoundingClientRect(); return r.height ? +( r.width / r.height ).toFixed( 2 ) : 0; } ) );
+	const firstPost = await p.$eval( '.nkzmp-blog__title a', ( a ) => a.href ).catch( () => null );
+	if ( firstPost ) {
+		await p.goto( fresh( firstPost ), { waitUntil: 'load' } ); await p.waitForTimeout( 1000 );
+		const cr = await p.$eval( '.nkzmp-post__cover img', ( i ) => { const r = i.getBoundingClientRect(); return +( r.width / r.height ).toFixed( 2 ); } ).catch( () => null );
+		if ( cr ) { blogRatios.push( cr ); }
+	}
+	ok( blogRatios.every( ( r ) => Math.abs( r - 1.5 ) < 0.04 ), 'Blog – fotky v poměru 3:2', blogRatios.join( ', ' ) || 'bez fotek' );
+
 	// --- Měna, košík, pokladna SK (nic se neobjedná)
 	await go( '/obchod/', 2000 );
 	const eurBtn = [];

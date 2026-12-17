@@ -122,6 +122,11 @@
 						+ '<span class="nkzmp-group-sub__label">' + escapeHtml(data.i18n.shipping || '') + '</span>'
 						+ '<span class="nkzmp-group-sub__amount">' + (isNaN(shipCzk) ? escapeHtml(ship) : czkAmount(shipCzk)) + '</span>'
 						+ '</span>';
+					// Zásilka přes hranice: proč je poštovné vyšší.
+					var note = data.shipNote && Object.prototype.hasOwnProperty.call(data.shipNote, vid) ? data.shipNote[vid] : null;
+					if (note && note.length === 2) {
+						html += '<span class="nkzmp-group-sub__note">' + escapeHtml(note[1]) + ' ' + czkAmount(parseFloat(note[0])) + '.</span>';
+					}
 				}
 				sc.innerHTML = html;
 				sub.appendChild(sc);
@@ -177,6 +182,12 @@
 	}
 
 	function run() {
+		// Čerstvá data ze souhrnu, který WooCommerce právě obnovil (po změně
+		// země / dopravy se poštovné u balíčků přepočítá).
+		var fresh = document.querySelectorAll('[data-nkzmp-cartgroups]');
+		if (fresh.length) {
+			try { data = JSON.parse(fresh[fresh.length - 1].textContent) || data; } catch (e) {}
+		}
 		// Košík
 		groupTable(document.querySelector('table.cart, table.shop_table.cart'));
 		// Pokladna – review order

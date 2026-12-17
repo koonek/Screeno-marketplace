@@ -1364,6 +1364,16 @@ html body.woocommerce tr.nkzmp-group-sub > td {
 	text-align: right;
 }
 .nkzmp-group-sub__ship .nkzmp-group-sub__amount { color: var(--nkzmp-color-accent); }
+/* Zásilka přes hranice – vysvětlení vyššího poštovného. */
+.nkzmp-group-sub__note {
+	display: block;
+	margin: 2px 0 0;
+	text-align: right;
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--nkzmp-color-text-muted);
+}
+.nkzmp-group-sub__note .woocommerce-Price-amount { font-weight: 600; }
 
 /* ─────────────────────────────────────────────────────────────
  * Černé čáry – HARD reset. Téma kreslí border shorthandem (vč. width/style),
