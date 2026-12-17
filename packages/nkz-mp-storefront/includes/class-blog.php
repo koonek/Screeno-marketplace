@@ -36,6 +36,41 @@ final class Blog {
 		add_action( 'admin_init', [ $this, 'maybe_create_page' ] );
 		add_filter( 'the_content', [ $this, 'single_wrap' ], 20 );
 		add_filter( 'body_class', [ $this, 'body_class' ] );
+		// Fotky v článku jsou vždy přes šířku textu – ať prohlížeč vezme
+		// velkou verzi i u fotky vložené v editoru jako malý náhled
+		// (jinak by byla roztažená a rozmazaná).
+		add_filter( 'wp_calculate_image_sizes', [ $this, 'image_sizes' ], 20 );
+		add_filter( 'wp_content_img_tag', [ $this, 'bigger_image' ], 20, 3 );
+	}
+
+	/** @param string $sizes */
+	public function image_sizes( $sizes ) {
+		return is_singular( 'post' ) && in_the_loop() ? '(max-width: 760px) 100vw, 720px' : $sizes;
+	}
+
+	/**
+	 * Malý náhled v textu článku → velká verze téže fotky.
+	 *
+	 * @param string $html
+	 * @param string $context
+	 * @param int    $attachment_id
+	 */
+	public function bigger_image( $html, $context = '', $attachment_id = 0 ) {
+		if ( ! is_singular( 'post' ) || (int) $attachment_id <= 0 || ! preg_match( '/\bsize-(thumbnail|medium|medium_large)\b/', (string) $html ) ) {
+			return $html;
+		}
+		$big = wp_get_attachment_image_src( (int) $attachment_id, 'large' );
+		if ( ! $big ) {
+			return $html;
+		}
+		$html = preg_replace( '/\ssrc="[^"]*"/', ' src="' . esc_url( $big[0] ) . '"', (string) $html, 1 );
+		$set  = wp_get_attachment_image_srcset( (int) $attachment_id, 'large' );
+		$html = preg_replace( '/\ssrcset="[^"]*"/', '', $html );
+		$html = preg_replace( '/\ssizes="[^"]*"/', '', $html );
+		if ( $set ) {
+			$html = str_replace( '<img ', '<img srcset="' . esc_attr( $set ) . '" sizes="(max-width: 760px) 100vw, 720px" ', $html );
+		}
+		return $html;
 	}
 
 	public static function page_url(): string {
@@ -276,10 +311,20 @@ final class Blog {
 		.nkzmp-post{--nb-accent:var(--nkzmp-color-accent,#0060FF)}
 		.nkzmp-post__meta{margin:0 0 24px}
 		.nkzmp-post__text{max-width:720px;font-size:18px;line-height:1.7}
-		.nkzmp-post__text img{display:block;width:100%!important;max-width:100%;height:auto!important;max-height:none!important;aspect-ratio:3/2!important;object-fit:cover;border-radius:12px;margin:1.4em 0}
-		.nkzmp-post__text figure{margin:1.4em 0;max-width:100%}
-		.nkzmp-post__text figure img{margin:0}
-		.nkzmp-post__text figcaption{margin:8px 0 0;font-size:14px;color:rgba(17,17,17,.6)}
+		/* Fotky v textu článku: na velikosti zvolené v editoru nezáleží.
+		   Jedna fotka = přes celou šířku textu (3:2), dvě vedle sebe
+		   (galerie, dvě fotky v odstavci, sloupce) = stejně velké na výšku. */
+		.nkzmp-post__text img{display:block;width:100%!important;max-width:100%!important;height:auto!important;max-height:none!important;aspect-ratio:3/2!important;object-fit:cover;border-radius:12px;margin:0;float:none!important}
+		.nkzmp-post__text figure,.nkzmp-post__text .wp-caption,.nkzmp-post__text .wp-block-image,.nkzmp-post__text p:has(> img:only-child),.nkzmp-post__text p:has(> a:only-child > img){width:100%!important;max-width:100%!important;margin:1.6em 0!important;float:none!important;padding:0!important}
+		.nkzmp-post__text .alignleft,.nkzmp-post__text .alignright,.nkzmp-post__text .aligncenter{float:none!important;margin-left:0!important;margin-right:0!important}
+		.nkzmp-post__text figcaption,.nkzmp-post__text .wp-caption-text{margin:8px 0 0!important;padding:0!important;font-size:14px;line-height:1.45;color:rgba(17,17,17,.6);text-align:left}
+		.nkzmp-post__text .wp-block-gallery,.nkzmp-post__text .gallery,.nkzmp-post__text p:has(> img + img),.nkzmp-post__text p:has(> a + a > img),.nkzmp-post__text p:has(> img + br + img){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:16px!important;margin:1.6em 0!important;width:100%!important}
+		.nkzmp-post__text .wp-block-gallery > figure,.nkzmp-post__text .gallery .gallery-item,.nkzmp-post__text .wp-block-gallery .wp-block-image{width:auto!important;max-width:none!important;margin:0!important;flex:none!important}
+		.nkzmp-post__text .gallery br,.nkzmp-post__text p:has(> img + img) > br,.nkzmp-post__text p:has(> img + br + img) > br{display:none}
+		.nkzmp-post__text .wp-block-gallery img,.nkzmp-post__text .gallery img,.nkzmp-post__text p:has(> img + img) img,.nkzmp-post__text p:has(> a + a > img) img,.nkzmp-post__text p:has(> img + br + img) img,.nkzmp-post__text .wp-block-column img{aspect-ratio:4/5!important;height:100%!important}
+		.nkzmp-post__text .wp-block-gallery figcaption{position:static!important;background:none!important;color:rgba(17,17,17,.6)!important;padding:0!important;margin:8px 0 0!important}
+		.nkzmp-post__text .wp-block-columns{gap:16px!important;margin:1.6em 0!important}
+		@media(max-width:600px){.nkzmp-post__text .wp-block-gallery,.nkzmp-post__text .gallery,.nkzmp-post__text p:has(> img + img){gap:10px!important}}
 		.nkzmp-post__text h2{font-size:28px;line-height:1.25;margin:1.6em 0 .5em}
 		.nkzmp-post__text h3{font-size:22px;margin:1.4em 0 .4em}
 		.nkzmp-post__text blockquote{margin:1.5em 0;padding:4px 0 4px 20px;border-left:3px solid var(--nb-accent);font-size:20px}
