@@ -79,7 +79,8 @@ final class FreeShippingBar {
 					? sprintf( __( '✓ Doprava od %s je zdarma', 'nkz-mp-shipping' ), '<strong>' . esc_html( $name ) . '</strong>' )
 					: __( '✓ Máš dopravu zdarma', 'nkz-mp-shipping' );
 			} else {
-				$amount = '<strong>' . wp_strip_all_tags( wc_price( $left ) ) . '</strong>';
+				// wc_price() se značkou částky – přepínač Kč / € ji přepočítá.
+				$amount = '<strong>' . wc_price( $left ) . '</strong>';
 				$text   = $multi
 					/* translators: 1: částka, 2: značka */
 					? sprintf( __( 'Ještě %1$s od %2$s a doprava za tenhle balík je zdarma', 'nkz-mp-shipping' ), $amount, '<strong>' . esc_html( $name ) . '</strong>' )
@@ -88,7 +89,7 @@ final class FreeShippingBar {
 			}
 			printf(
 				'<div class="nkzmp-freeship__row" style="margin:6px 0;"><div style="font-size:14px;color:#1f2937;margin:0 0 6px;">%s</div><div style="height:6px;border-radius:999px;background:#d9e3fb;overflow:hidden;"><span style="display:block;height:100%%;width:%d%%;background:%s;border-radius:999px;"></span></div></div>',
-				wp_kses( $text, [ 'strong' => [] ] ),
+				wp_kses( $text, [ 'strong' => [], 'bdi' => [], 'span' => [ 'class' => true, 'data-nkzmp-czk' => true ] ] ),
 				$pct,
 				$done ? '#1a7f37' : '#0060FF'
 			);
@@ -109,6 +110,6 @@ final class FreeShippingBar {
 		}
 		$r = reset( $open );
 		/* translators: %s: částka */
-		echo '<p class="nkzmp-freeship-mini" style="margin:0 0 10px;font-size:13px;color:#0060FF;">' . esc_html( sprintf( __( 'Ještě %s do dopravy zdarma', 'nkz-mp-shipping' ), wp_strip_all_tags( wc_price( $r[3] ) ) ) ) . '</p>';
+		echo '<p class="nkzmp-freeship-mini" style="margin:0 0 10px;font-size:13px;color:#0060FF;">' . wp_kses_post( sprintf( esc_html__( 'Ještě %s do dopravy zdarma', 'nkz-mp-shipping' ), wc_price( $r[3] ) ) ) . '</p>';
 	}
 }

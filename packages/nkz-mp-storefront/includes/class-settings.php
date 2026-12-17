@@ -21,6 +21,34 @@ final class Settings {
 
 	public function init(): void {
 		add_action( 'admin_init', [ $this, 'register' ] );
+		// Záložka „Obchod" v NKZ Marketplace → Nastavení. Vlastní podstránka
+		// se dřív registrovala až v admin_init (po admin_menu), takže se
+		// v menu nikdy neukázala.
+		add_filter( 'nkzmp/v1/admin/settings/tabs', [ $this, 'register_tab' ] );
+		add_action( 'admin_menu', [ $this, 'register_page' ], 99 );
+	}
+
+	public function register_tab( array $tabs ): array {
+		$tabs[] = [
+			'id'       => 'storefront',
+			'label'    => __( 'Obchod', 'nkz-mp-storefront' ),
+			'priority' => 15,
+			'render'   => [ $this, 'render_panel' ],
+		];
+		return $tabs;
+	}
+
+	/** Skrytá podstránka – jen kvůli starým odkazům (admin.php?page=nkz-mp-storefront). */
+	public function register_page(): void {
+		add_submenu_page( 'options.php', __( 'Storefront', 'nkz-mp-storefront' ), __( 'Storefront', 'nkz-mp-storefront' ), 'manage_woocommerce', 'nkz-mp-storefront', [ $this, 'render_page' ] );
+	}
+
+	public function render_panel(): void {
+		echo '<form method="post" action="options.php">';
+		settings_fields( 'nkzmp_storefront' );
+		do_settings_sections( 'nkzmp_storefront' );
+		submit_button();
+		echo '</form>';
 	}
 
 	public static function get(): array {
@@ -41,6 +69,21 @@ final class Settings {
 			// Kategorie s originály (štítek „Originál" místo „Poslední kus").
 			// null = výchozí „Umění a design".
 			'original_cats'       => null,
+			// Zobrazení a oblíbené: počítají se vždy, ukazují se (prodejcům
+			// i veřejně „V oblíbených u N lidí") až po zapnutí.
+			'product_stats'       => 'no',
+			// Počet srdíček (kolik lidí má produkt v oblíbených) u srdíčka
+			// na kartě i na detailu – jako Cay Collective. Výchozí zapnuto.
+			'fav_counts'          => 'yes',
+			// Přepínač Kč / € (zobrazení podle kurzu ČNB, platí se v Kč).
+			'eur_switch'          => 'yes',
+			// Ruční kurz Kč za 1 € (prázdné = denní kurz ČNB).
+			'eur_rate'            => '',
+			// Pole „Uplatnit kód" (kupóny WooCommerce) v košíku. Dárkové
+			// poukazy mají vlastní pole a na tomhle nezávisí.
+			'wc_coupons'          => 'no',
+			// Výchozí řazení obchodu: mix (střídání značek) | date (novinky).
+			'default_sort'        => 'mix',
 		];
 		$saved = get_option( self::OPTION, [] );
 		return array_merge( $defaults, is_array( $saved ) ? $saved : [] );
@@ -62,6 +105,12 @@ final class Settings {
 			'abandoned_delay'     => __( 'Poslat připomínku po (hodinách)', 'nkz-mp-storefront' ),
 			'new_days'            => __( 'Štítek „Novinka" (dní)', 'nkz-mp-storefront' ),
 			'original_cats'       => __( 'Kategorie s originály', 'nkz-mp-storefront' ),
+			'product_stats'       => __( 'Ukazovat zobrazení a oblíbené (prodejcům + veřejně od 5)', 'nkz-mp-storefront' ),
+			'fav_counts'          => __( 'Počet srdíček u produktů (veřejně)', 'nkz-mp-storefront' ),
+			'eur_switch'          => __( 'Přepínač měny Kč / €', 'nkz-mp-storefront' ),
+			'eur_rate'            => __( 'Kurz eura', 'nkz-mp-storefront' ),
+			'wc_coupons'          => __( 'Pole „Uplatnit kód" (slevové kupóny)', 'nkz-mp-storefront' ),
+			'default_sort'        => __( 'Výchozí řazení obchodu', 'nkz-mp-storefront' ),
 		];
 		foreach ( $fields as $key => $label ) {
 			add_settings_field(
@@ -74,17 +123,6 @@ final class Settings {
 			);
 		}
 
-		add_action( 'admin_menu', function () {
-			$parent = defined( 'NKZMP_ADMIN_MENU_SLUG' ) ? NKZMP_ADMIN_MENU_SLUG : 'woocommerce';
-			add_submenu_page(
-				$parent,
-				__( 'Storefront', 'nkz-mp-storefront' ),
-				__( 'Storefront', 'nkz-mp-storefront' ),
-				'manage_woocommerce',
-				'nkz-mp-storefront',
-				[ $this, 'render_page' ]
-			);
-		} );
 	}
 
 	public function render_page(): void {
@@ -137,7 +175,31 @@ final class Settings {
 			echo '<p class="description">' . esc_html__( 'Za kolik hodin od poslední změny košíku poslat zákazníkovi jednu připomínku. Posílá se jen jednou a jen na e-mail, který zákazník sám zadal v pokladně (nebo je přihlášený).', 'nkz-mp-storefront' ) . '</p>';
 			return;
 		}
-		if ( in_array( $key, [ 'enable_archive', 'enable_single', 'enable_product_link', 'abandoned_cart' ], true ) ) {
+		if ( 'eur_rate' === $key ) {
+			echo '<input type="text" name="' . esc_attr( $name ) . '" value="' . esc_attr( (string) $value ) . '" placeholder="' . esc_attr__( 'kurz ČNB', 'nkz-mp-storefront' ) . '" style="width:120px" /> Kč = 1 €';
+			if ( class_exists( Currency::class ) ) {
+				$date = Currency::rate_date();
+				/* translators: 1: kurz, 2: datum */
+				echo '<p class="description">' . esc_html( sprintf( __( 'Nech prázdné pro denní kurz ČNB (teď %1$s Kč%2$s). Podle kurzu se ukazují ceny v eurech a přepočítávají ceny slovenských značek zadané v eurech.', 'nkz-mp-storefront' ), number_format( Currency::rate(), 3, ',', ' ' ), $date !== '' ? ', ' . $date : '' ) ) . '</p>';
+			}
+			return;
+		}
+		if ( 'eur_switch' === $key ) {
+			echo '<select name="' . esc_attr( $name ) . '"><option value="yes"' . selected( $value, 'yes', false ) . '>' . esc_html__( 'Ano', 'nkz-mp-storefront' ) . '</option><option value="no"' . selected( $value, 'no', false ) . '>' . esc_html__( 'Ne', 'nkz-mp-storefront' ) . '</option></select>';
+			echo '<p class="description">' . wp_kses_post( __( 'Přepínač vložíš do hlavičky webu shortcodem <code>[nkzmp_currency]</code>. Zákazník se slovensky nastaveným prohlížečem vidí eura automaticky. Platí se vždy v Kč – v košíku a pokladně to zákazník uvidí.', 'nkz-mp-storefront' ) ) . '</p>';
+			return;
+		}
+		if ( 'default_sort' === $key ) {
+			echo '<select name="' . esc_attr( $name ) . '"><option value="mix"' . selected( $value, 'mix', false ) . '>' . esc_html__( 'Mix značek – střídají se značky, každý den jiné pořadí', 'nkz-mp-storefront' ) . '</option><option value="date"' . selected( $value, 'date', false ) . '>' . esc_html__( 'Novinky – nejnovější nahoře', 'nkz-mp-storefront' ) . '</option></select>';
+			echo '<p class="description">' . esc_html__( 'Zákazník si řazení může změnit v nabídce nad produkty. Hledání řadí vždy podle shody.', 'nkz-mp-storefront' ) . '</p>';
+			return;
+		}
+		if ( 'wc_coupons' === $key ) {
+			echo '<select name="' . esc_attr( $name ) . '"><option value="no"' . selected( $value, 'no', false ) . '>' . esc_html__( 'Ne – jen pole pro dárkový poukaz', 'nkz-mp-storefront' ) . '</option><option value="yes"' . selected( $value, 'yes', false ) . '>' . esc_html__( 'Ano – i slevové kupóny WooCommerce', 'nkz-mp-storefront' ) . '</option></select>';
+			echo '<p class="description">' . esc_html__( 'Dárkové poukazy fungují vždy (vlastní pole „Máte dárkový poukaz?"). Slevové kupóny z WooCommerce → Marketing → Kupóny jdou uplatnit jen při volbě Ano.', 'nkz-mp-storefront' ) . '</p>';
+			return;
+		}
+		if ( in_array( $key, [ 'enable_archive', 'enable_single', 'enable_product_link', 'abandoned_cart', 'product_stats', 'fav_counts' ], true ) ) {
 			echo '<select name="' . esc_attr( $name ) . '">';
 			echo '<option value="yes"' . selected( $value, 'yes', false ) . '>' . esc_html__( 'Ano', 'nkz-mp-storefront' ) . '</option>';
 			echo '<option value="no"' . selected( $value, 'no', false ) . '>' . esc_html__( 'Ne', 'nkz-mp-storefront' ) . '</option>';

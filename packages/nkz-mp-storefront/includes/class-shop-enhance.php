@@ -43,6 +43,8 @@ final class ShopEnhance {
 		if ( self::on( 'category_description' ) ) {
 			add_action( 'woocommerce_before_shop_loop', [ $this, 'category_description' ], 0 );
 		}
+		// Detail: zvolená varianta s posledním kusem → „Poslední kus".
+		add_filter( 'woocommerce_get_availability_text', [ $this, 'last_piece_text' ], 20, 2 );
 		if ( self::on( 'product_trust' ) ) {
 			add_action( 'woocommerce_single_product_summary', [ $this, 'product_trust' ], 35 );
 		}
@@ -173,9 +175,37 @@ final class ShopEnhance {
 
 	public static function last_piece( \WC_Product $product ): bool {
 		if ( $product->is_type( 'variable' ) ) {
-			return false; // u variant by „poslední kus" platil jen pro jednu
+			// Varianty: jen když celkem zbývá jediný kus (ostatní vyprodané) –
+			// jinak by štítek platil jen pro jednu variantu a mátl.
+			$left = 0;
+			foreach ( $product->get_children() as $cid ) {
+				$v = wc_get_product( $cid );
+				if ( ! $v || ! $v->is_in_stock() ) {
+					continue;
+				}
+				if ( ! $v->managing_stock() ) {
+					return false; // na objednávku / bez počtu – nevíme
+				}
+				$left += max( 0, (int) $v->get_stock_quantity() );
+				if ( $left > 1 ) {
+					return false;
+				}
+			}
+			return $left === 1;
 		}
 		return $product->managing_stock() && (int) $product->get_stock_quantity() === 1;
+	}
+
+	/**
+	 * @param string      $text
+	 * @param \WC_Product $product
+	 */
+	public function last_piece_text( $text, $product ) {
+		if ( $product instanceof \WC_Product && $product->is_in_stock() && $product->managing_stock()
+			&& (int) $product->get_stock_quantity() === 1 && ! self::is_original( $product ) ) {
+			return __( 'Poslední kus', 'nkz-mp-storefront' );
+		}
+		return $text;
 	}
 
 	/** Druhá fotka (první z galerie) – ukáže se při najetí myší. */

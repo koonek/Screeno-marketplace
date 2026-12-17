@@ -1,6 +1,6 @@
 <?php
 /**
- * Settings – částka, měna, grace period, enable.
+ * Settings – měsíční a roční částka, měna, grace period, enable.
  *
  * @package NKZMP\Billing
  */
@@ -42,6 +42,7 @@ final class Settings {
 		$defaults = [
 			'enabled'        => 'no',
 			'amount'         => 250,      // CZK / měsíc
+			'amount_year'    => 2990,     // CZK / rok (0 = jen měsíční)
 			'currency'       => 'CZK',
 			'grace_days'     => 7,
 			'product_name'   => 'Členství prodejce – Art of život',
@@ -61,6 +62,29 @@ final class Settings {
 			return (int) $override;
 		}
 		return (int) self::get()['amount'];
+	}
+
+	/**
+	 * Roční částka pro prodejce. 0 = roční členství se nenabízí.
+	 *
+	 * Prodejce s vlastní měsíční částkou (přebití v administraci) má roční
+	 * cenu odvozenou stejně jako výchozí: 10 měsíců (2 měsíce zdarma).
+	 */
+	public static function year_amount_for_vendor( int $vendor_id ): int {
+		$year = max( 0, (int) self::get()['amount_year'] );
+		if ( $year <= 0 ) {
+			return 0;
+		}
+		$override = get_post_meta( $vendor_id, NKZMP_BILLING_AMOUNT_OVERRIDE_META, true );
+		if ( $override !== '' && is_numeric( $override ) ) {
+			return max( 0, (int) $override ) * 10;
+		}
+		return $year;
+	}
+
+	/** Roční částka bez ohledu na prodejce (registrace). 0 = nenabízí se. */
+	public static function year_amount(): int {
+		return max( 0, (int) self::get()['amount_year'] );
 	}
 
 	/**
@@ -103,7 +127,7 @@ final class Settings {
 	public function render_panel(): void {
 		$s = self::get();
 		$webhook_url = home_url( '/wp-json/nkzmp/v1/billing/webhook' );
-		echo '<p>' . esc_html__( 'Měsíční předplatné prodejců přes Stripe Billing. Stripe klíče se berou ze Stripe adapteru (WooCommerce → Stripe Vendor Split).', 'nkz-mp-vendor-billing' ) . '</p>';
+		echo '<p>' . esc_html__( 'Předplatné prodejců (měsíční nebo roční) přes Stripe Billing. Stripe klíče se berou ze Stripe adapteru (WooCommerce → Stripe Vendor Split).', 'nkz-mp-vendor-billing' ) . '</p>';
 
 		echo '<div class="notice notice-info inline"><p><strong>' . esc_html__( 'Stripe webhook URL:', 'nkz-mp-vendor-billing' ) . '</strong><br><code>' . esc_html( $webhook_url ) . '</code><br>';
 		echo esc_html__( 'Přidej v Stripe Dashboard → Developers → Webhooks. Eventy: checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.deleted.', 'nkz-mp-vendor-billing' ) . '</p></div>';
@@ -114,6 +138,7 @@ final class Settings {
 
 		$this->select_row( 'enabled', __( 'Předplatné zapnuté', 'nkz-mp-vendor-billing' ), [ 'no' => __( 'Ne', 'nkz-mp-vendor-billing' ), 'yes' => __( 'Ano', 'nkz-mp-vendor-billing' ) ], $s['enabled'] );
 		$this->text_row( 'amount', __( 'Měsíční částka', 'nkz-mp-vendor-billing' ), $s['amount'], 'number' );
+		$this->text_row( 'amount_year', __( 'Roční částka (0 = jen měsíční)', 'nkz-mp-vendor-billing' ), $s['amount_year'], 'number' );
 		$this->text_row( 'currency', __( 'Měna', 'nkz-mp-vendor-billing' ), $s['currency'] );
 		$this->text_row( 'grace_days', __( 'Grace period (dny po neúspěšné platbě)', 'nkz-mp-vendor-billing' ), $s['grace_days'], 'number' );
 		$this->text_row( 'product_name', __( 'Název položky na faktuře', 'nkz-mp-vendor-billing' ), $s['product_name'] );
