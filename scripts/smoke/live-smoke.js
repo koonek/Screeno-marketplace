@@ -161,6 +161,8 @@ const fresh = ( u ) => u + ( u.includes( '?' ) ? '&' : '?' ) + 'n=' + Date.now()
 	const firstPost = await p.$eval( '.nkzmp-blog__title a', ( a ) => a.href ).catch( () => null );
 	if ( firstPost ) {
 		await p.goto( fresh( firstPost ), { waitUntil: 'load' } ); await p.waitForTimeout( 1000 );
+		const head = await p.evaluate( () => ( { h1: [ ...document.querySelectorAll( 'h1' ) ].filter( ( h ) => h.offsetWidth > 0 ).length, byline: !! document.querySelector( '.nkzmp-post__byline' ), up: !! document.querySelector( '.nkzmp-post__up' ) } ) );
+		ok( head.h1 === 1 && head.byline && head.up, 'Blog – hlavička článku (jeden nadpis, autor, zpět)', JSON.stringify( head ) );
 		const cr = await p.$eval( '.nkzmp-post__cover img', ( i ) => { const r = i.getBoundingClientRect(); return +( r.width / r.height ).toFixed( 2 ); } ).catch( () => null );
 		if ( cr ) { blogRatios.push( cr ); }
 	}

@@ -254,10 +254,7 @@ final class Blog {
 		ob_start();
 		$this->css();
 		echo '<div class="nkzmp-post">';
-		echo '<p class="nkzmp-blog__meta nkzmp-post__meta">' . ( $cat ? '<span>' . esc_html( $cat ) . '</span>' : '' )
-			. '<time datetime="' . esc_attr( get_the_date( 'c', $id ) ) . '">' . esc_html( get_the_date( 'j. n. Y', $id ) ) . '</time>'
-			/* translators: %d: minuty */
-			. '<em>' . esc_html( sprintf( __( '%d min čtení', 'nkz-mp-storefront' ), self::reading_minutes( $content ) ) ) . '</em></p>';
+		$this->head( $id, $cat, $content );
 		// Šablona webu náhledový obrázek článku nevypisuje – dáme ho pod datum.
 		if ( has_post_thumbnail( $id ) && strpos( $content, 'wp-image-' . (int) get_post_thumbnail_id( $id ) ) === false ) {
 			echo '<figure class="nkzmp-post__cover">' . get_the_post_thumbnail( $id, 'large', [ 'loading' => 'eager' ] ) . '</figure>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -278,6 +275,42 @@ final class Blog {
 		return (string) ob_get_clean();
 	}
 
+	/**
+	 * Hlavička článku: zpět na blog → rubrika → nadpis → perex → autor
+	 * s datem a dobou čtení → čára. Nadpis šablony webu se skryje (CSS),
+	 * ať je na stránce jeden.
+	 */
+	private function head( int $id, string $cat, string $content ): void {
+		$post   = get_post( $id );
+		$author = $post ? (int) $post->post_author : 0;
+		$name   = $author ? (string) get_the_author_meta( 'display_name', $author ) : '';
+		$name   = (string) apply_filters( 'nkzmp/v1/blog/author_name', $name !== '' ? $name : get_bloginfo( 'name' ), $id );
+		$lead   = $post && trim( (string) $post->post_excerpt ) !== '' ? trim( (string) $post->post_excerpt ) : '';
+		$parts  = preg_split( '/\s+/u', trim( $name ) ) ?: [ $name ];
+		$init   = mb_strtoupper( mb_substr( (string) ( $parts[0] ?? '' ), 0, 1 ) . mb_substr( (string) ( count( $parts ) > 1 ? end( $parts ) : '' ), 0, 1 ) );
+		$photo  = (string) apply_filters( 'nkzmp/v1/blog/author_photo', '', $author, $id );
+
+		echo '<header class="nkzmp-post__head">';
+		echo '<a class="nkzmp-post__up" href="' . esc_url( self::page_url() ) . '">← ' . esc_html__( 'Všechny články', 'nkz-mp-storefront' ) . '</a>';
+		if ( $cat !== '' ) {
+			echo '<p class="nkzmp-post__rubric">' . esc_html( $cat ) . '</p>';
+		}
+		echo '<h1 class="nkzmp-post__title">' . esc_html( get_the_title( $id ) ) . '</h1>';
+		if ( $lead !== '' ) {
+			echo '<p class="nkzmp-post__lead">' . esc_html( $lead ) . '</p>';
+		}
+		echo '<div class="nkzmp-post__byline">';
+		echo $photo !== ''
+			? '<img class="nkzmp-post__avatar" src="' . esc_url( $photo ) . '" alt="" width="48" height="48">'
+			: '<span class="nkzmp-post__avatar" aria-hidden="true">' . esc_html( $init ) . '</span>';
+		echo '<span class="nkzmp-post__by"><strong>' . esc_html( $name ) . '</strong><span>'
+			. '<time datetime="' . esc_attr( get_the_date( 'c', $id ) ) . '">' . esc_html( get_the_date( 'j. n. Y', $id ) ) . '</time> · '
+			/* translators: %d: minuty */
+			. esc_html( sprintf( __( '%d min čtení', 'nkz-mp-storefront' ), self::reading_minutes( $content ) ) )
+			. '</span></span></div>';
+		echo '</header>';
+	}
+
 	private function css(): void {
 		if ( $this->css ) {
 			return;
@@ -291,7 +324,19 @@ final class Blog {
 		   i fotky v textu) – ať je jedno, jak velkou fotku kdo nahraje. */
 		/* Detail článku ve stylu webu: značkové písmo, modré nadpisy a odkazy
 		   (šablona jinak dává systémové písmo, šedý text a růžové odkazy). */
-		body.nkzmp-blog-single .entry-title,body.nkzmp-blog-single .page-header h1{max-width:900px;color:var(--nb-accent);font-size:clamp(32px,5vw,48px);line-height:1.12;font-weight:500;letter-spacing:-.01em;margin:0 0 14px}
+		/* Nadpis šablony skrytý – článek má vlastní hlavičku (níž). */
+		body.nkzmp-blog-single .page-header,body.nkzmp-blog-single .entry-title{display:none!important}
+		.nkzmp-post__head{max-width:900px;margin:0 0 36px;padding:0 0 32px;border-bottom:1px solid rgba(17,17,17,.12)}
+		.nkzmp-post__up{display:inline-block;margin:0 0 28px;font-size:15px;font-weight:500;color:#111!important;text-decoration:none!important}
+		.nkzmp-post__up:hover{color:var(--nb-accent)!important}
+		.nkzmp-post__rubric{margin:0 0 10px;color:var(--nb-accent);font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+		.nkzmp-post__title{margin:0 0 18px!important;font-family:var(--nb-font)!important;color:var(--nb-accent)!important;font-size:clamp(32px,5vw,52px)!important;line-height:1.1!important;font-weight:500!important;letter-spacing:-.015em}
+		.nkzmp-post__lead{max-width:760px;margin:0 0 26px;font-size:clamp(18px,2vw,22px);line-height:1.5;color:rgba(17,17,17,.62)}
+		.nkzmp-post__byline{display:flex;align-items:center;gap:12px}
+		.nkzmp-post__avatar{flex:0 0 48px;width:48px;height:48px;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;background:#eef4ff;color:var(--nb-accent);font-weight:600;font-size:16px;letter-spacing:.02em}
+		.nkzmp-post__by{display:flex;flex-direction:column;gap:2px;line-height:1.3}
+		.nkzmp-post__by strong{font-size:15px;font-weight:600;color:#111}
+		.nkzmp-post__by > span{font-size:14px;color:rgba(17,17,17,.6)}
 		.nkzmp-post__cover{margin:0 0 32px;max-width:900px}
 		.nkzmp-post__cover img{display:block;width:100%!important;height:auto!important;max-height:none!important;aspect-ratio:3/2!important;object-fit:cover;border-radius:16px}
 		.nkzmp-post__text{color:#111}
