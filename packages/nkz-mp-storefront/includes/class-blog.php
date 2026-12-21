@@ -195,14 +195,32 @@ final class Blog {
 		echo '</ul>';
 	}
 
+	/**
+	 * Fotka karty: náhledový obrázek, a když chybí, první fotka z textu
+	 * článku (ať karta není prázdný šedý rámeček).
+	 */
+	private static function card_image( int $id, bool $big ): string {
+		$size = $big ? 'large' : 'medium_large';
+		$attr = [ 'loading' => $big ? 'eager' : 'lazy' ];
+		if ( has_post_thumbnail( $id ) ) {
+			return (string) get_the_post_thumbnail( $id, $size, $attr );
+		}
+		$content = (string) get_post_field( 'post_content', $id );
+		if ( preg_match( '/wp-image-(\d+)/', $content, $m ) && wp_attachment_is_image( (int) $m[1] ) ) {
+			return (string) wp_get_attachment_image( (int) $m[1], $size, false, $attr );
+		}
+		if ( preg_match( '/<img[^>]+src="([^"]+)"/i', $content, $m ) ) {
+			return '<img src="' . esc_url( $m[1] ) . '" alt="" loading="' . esc_attr( $attr['loading'] ) . '">';
+		}
+		return '';
+	}
+
 	private function card( int $id, bool $big ): void {
 		$cat  = self::rubric( $id );
 		$link = get_permalink( $id );
 		echo '<article class="nkzmp-blog__card' . ( $big ? ' is-big' : '' ) . '">';
 		echo '<a class="nkzmp-blog__img" href="' . esc_url( $link ) . '" tabindex="-1" aria-hidden="true">';
-		if ( has_post_thumbnail( $id ) ) {
-			echo get_the_post_thumbnail( $id, $big ? 'large' : 'medium_large', [ 'loading' => $big ? 'eager' : 'lazy' ] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-		}
+		echo self::card_image( $id, $big ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		echo '</a><div class="nkzmp-blog__body">';
 		echo '<p class="nkzmp-blog__meta">' . ( $cat ? '<span>' . esc_html( $cat ) . '</span>' : '' ) . '<time datetime="' . esc_attr( get_the_date( 'c', $id ) ) . '">' . esc_html( get_the_date( 'j. n. Y', $id ) ) . '</time></p>';
 		echo '<h2 class="nkzmp-blog__title"><a href="' . esc_url( $link ) . '">' . esc_html( get_the_title( $id ) ) . '</a></h2>';

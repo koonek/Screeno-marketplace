@@ -157,6 +157,8 @@ const fresh = ( u ) => u + ( u.includes( '?' ) ? '&' : '?' ) + 'n=' + Date.now()
 
 	// --- Blog: všechny fotky v poměru 3:2 (výpis i náhled článku)
 	await go( '/blog/', 1500 );
+	const noPhoto = await p.$$eval( '.nkzmp-blog__card', ( a ) => a.filter( ( c ) => { const i = c.querySelector( '.nkzmp-blog__img img' ); return ! i || ! i.naturalWidth; } ).map( ( c ) => c.querySelector( '.nkzmp-blog__title' ).textContent.trim().slice( 0, 40 ) ) );
+	ok( noPhoto.length === 0, 'Blog – každá karta má fotku', noPhoto.join( ' | ' ) );
 	const blogRatios = await p.$$eval( '.nkzmp-blog__img img', ( a ) => a.map( ( i ) => { const r = i.getBoundingClientRect(); return r.height ? +( r.width / r.height ).toFixed( 2 ) : 0; } ) );
 	const firstPost = await p.$eval( '.nkzmp-blog__title a', ( a ) => a.href ).catch( () => null );
 	if ( firstPost ) {
