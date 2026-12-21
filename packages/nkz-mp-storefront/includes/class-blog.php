@@ -40,7 +40,23 @@ final class Blog {
 		// velkou verzi i u fotky vložené v editoru jako malý náhled
 		// (jinak by byla roztažená a rozmazaná).
 		add_filter( 'wp_calculate_image_sizes', [ $this, 'image_sizes' ], 20 );
+		// Odkazy ve tvaru „http://https://…" (editor předvyplní http://
+		// a vloží se za něj celá adresa) – po kliknutí končily chybou.
+		add_filter( 'the_content', [ self::class, 'fix_double_scheme' ], 8 );
 		add_filter( 'wp_content_img_tag', [ $this, 'bigger_image' ], 20, 3 );
+	}
+
+	/**
+	 * Opraví zdvojené protokoly v odkazech a obrázcích obsahu:
+	 * http://https://web.cz → https://web.cz (i http://http://, https://http://).
+	 *
+	 * @param string $content
+	 */
+	public static function fix_double_scheme( $content ) {
+		if ( ! is_string( $content ) || stripos( $content, '://' ) === false ) {
+			return $content;
+		}
+		return (string) preg_replace( '#(["\'\s=(])https?://+(https?://)#i', '$1$2', $content );
 	}
 
 	/** @param string $sizes */

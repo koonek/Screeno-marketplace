@@ -166,6 +166,24 @@ const fresh = ( u ) => u + ( u.includes( '?' ) ? '&' : '?' ) + 'n=' + Date.now()
 	}
 	ok( blogRatios.every( ( r ) => Math.abs( r - 1.5 ) < 0.04 ), 'Blog – fotky v poměru 3:2', blogRatios.join( ', ' ) || 'bez fotek' );
 
+	// --- Blog: odkazy v článcích (dřív „http://https://…" → chyba po kliknutí)
+	{
+		const posts = [ ...new Set( ( await ( await ctx.request.get( fresh( B + '/blog/' ) ) ).text() ).match( /https?:\/\/[^"]+\/blog\/[a-z0-9-]+\//g ) || [] ) ].slice( 0, 5 );
+		const broken = [];
+		for ( const post of posts ) {
+			await p.goto( fresh( post ), { waitUntil: 'domcontentloaded' } );
+			const hrefs = await p.$$eval( '.nkzmp-post__text a[href]', ( a ) => a.map( ( x ) => x.getAttribute( 'href' ) ) ).catch( () => [] );
+			for ( const h of [ ...new Set( hrefs ) ] ) {
+				if ( /^https?:\/\/+https?:\/\//i.test( h ) ) { broken.push( h ); continue; }
+				if ( h.startsWith( B ) ) {
+					const r = await ctx.request.get( h, { maxRedirects: 5 } ).catch( () => null );
+					if ( ! r || r.status() >= 400 ) { broken.push( ( r ? r.status() : 'ERR' ) + ' ' + h ); }
+				}
+			}
+		}
+		ok( broken.length === 0, 'Blog – odkazy v článcích fungují', broken.length ? broken.slice( 0, 3 ).join( ' | ' ) : `${ posts.length } článků` );
+	}
+
 	// --- Měna, košík, pokladna SK (nic se neobjedná)
 	await go( '/obchod/', 2000 );
 	const eurBtn = [];
