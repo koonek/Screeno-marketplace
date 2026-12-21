@@ -286,7 +286,7 @@ final class Blog {
 		?>
 		<style>
 		.nkzmp-blog,.nkzmp-post,body.nkzmp-blog-single .entry-title,body.nkzmp-blog-single .page-header h1{--nb-accent:var(--nkzmp-color-accent,#0060FF);--nb-font:'Fabio XM AOZ','Fabio XM static',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-family:var(--nb-font)}
-		.nkzmp-blog{margin:0 auto;max-width:1200px}
+		.nkzmp-blog{margin:0 auto;max-width:1200px;padding-bottom:96px}
 		/* Všechny fotky blogu v jednom poměru 3:2 (výpis, náhled článku
 		   i fotky v textu) – ať je jedno, jak velkou fotku kdo nahraje. */
 		/* Detail článku ve stylu webu: značkové písmo, modré nadpisy a odkazy
@@ -346,10 +346,10 @@ final class Blog {
 		.nkzmp-post__text blockquote{margin:1.5em 0;padding:4px 0 4px 20px;border-left:3px solid var(--nb-accent);font-size:20px}
 		.nkzmp-post__more{margin:64px 0 0;padding:40px 0 0;border-top:1px solid rgba(17,17,17,.1)}
 		.nkzmp-post__more h2{font-size:26px;margin:0 0 24px}
-		.nkzmp-post__back{margin:40px 0 0}
+		.nkzmp-post__back{margin:48px 0 0;padding-bottom:96px}
 		.nkzmp-post__back a{color:var(--nb-accent);font-weight:600;text-decoration:none}
 		@media(max-width:900px){.nkzmp-blog__grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nkzmp-blog__card.is-big{grid-template-columns:1fr;gap:16px}.nkzmp-blog__card.is-big .nkzmp-blog__title{font-size:26px}}
-		@media(max-width:600px){.nkzmp-blog__grid{grid-template-columns:1fr}.nkzmp-post__text{font-size:17px}}
+		@media(max-width:600px){.nkzmp-blog__grid{grid-template-columns:1fr}.nkzmp-post__text{font-size:17px}.nkzmp-blog,.nkzmp-post__back{padding-bottom:64px}}
 		</style>
 		<?php
 	}
