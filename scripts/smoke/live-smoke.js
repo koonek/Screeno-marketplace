@@ -258,6 +258,7 @@ const fresh = ( u ) => u + ( u.includes( '?' ) ? '&' : '?' ) + 'n=' + Date.now()
 	}
 	// Rozbalovací košík na mobilu se musí vejít na obrazovku (dřív vyjížděl vlevo).
 	{
+		await mp.goto( fresh( B + '/obchod/' ), { waitUntil: 'load', timeout: 60000 } ); await mp.waitForTimeout( 1200 );
 		const firstProd = await mp.$eval( 'ul.products li.product a.woocommerce-LoopProduct-link', ( a ) => a.href ).catch( () => null );
 		if ( firstProd ) {
 			await mp.goto( fresh( firstProd ), { waitUntil: 'load' } ); await mp.waitForTimeout( 1200 );
