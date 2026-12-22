@@ -108,9 +108,9 @@ final class ShopLoop {
 		}
 		$text = $preorder
 			/* translators: %d: počet dní */
-			? sprintf( __( 'Na objednávku — odesíláme do %d dnů', 'nkz-mp-storefront' ), $days )
+			? sprintf( __( 'Na objednávku – odeslání nejpozději do %d dnů', 'nkz-mp-storefront' ), $days )
 			/* translators: %d: počet dní */
-			: sprintf( __( 'Skladem — odesíláme do %d dnů', 'nkz-mp-storefront' ), $days );
+			: sprintf( __( 'Skladem – odeslání nejpozději do %d dnů', 'nkz-mp-storefront' ), $days );
 
 		return [ (string) apply_filters( 'nkzmp/v1/storefront/delivery_text', $text, $product_id, $days, $preorder ), $preorder ];
 	}
@@ -417,7 +417,7 @@ final class ShopLoop {
 		woocommerce_wp_checkbox( [
 			'id'          => '_nkzmp_hide_delivery',
 			'label'       => __( 'Skrýt dodací lhůtu', 'nkz-mp-storefront' ),
-			'description' => __( 'Nezobrazovat u produktu „Skladem – odesíláme do X dnů". Hodí se u vstupenek, poukazů a dalších věcí, které se nikam neposílají.', 'nkz-mp-storefront' ),
+			'description' => __( 'Nezobrazovat u produktu „Skladem – odeslání nejpozději do X dnů". Hodí se u vstupenek, poukazů a dalších věcí, které se nikam neposílají.', 'nkz-mp-storefront' ),
 			'desc_tip'    => false,
 		] );
 	}

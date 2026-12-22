@@ -256,6 +256,23 @@ const fresh = ( u ) => u + ( u.includes( '?' ) ? '&' : '?' ) + 'n=' + Date.now()
 		const r = await mp.evaluate( () => ( { over: document.documentElement.scrollWidth > innerWidth, sw: [ ...document.querySelectorAll( '.nkzmp-cur' ) ].filter( ( x ) => x.offsetWidth > 0 ).length } ) );
 		ok( ! r.over && r.sw === 1, 'Mobil ' + path + ' – nepřetéká, přepínač vidět', JSON.stringify( r ) );
 	}
+	// Rozbalovací košík na mobilu se musí vejít na obrazovku (dřív vyjížděl vlevo).
+	{
+		const firstProd = await mp.$eval( 'ul.products li.product a.woocommerce-LoopProduct-link', ( a ) => a.href ).catch( () => null );
+		if ( firstProd ) {
+			await mp.goto( fresh( firstProd ), { waitUntil: 'load' } ); await mp.waitForTimeout( 1200 );
+			await mp.evaluate( () => document.querySelectorAll( '#cmplz-cookiebanner-container,.cmplz-cookiebanner' ).forEach( ( e ) => e.remove() ) );
+			const add = await mp.$( 'form.cart:not(.variations_form) button[type=submit]' );
+			if ( add ) {
+				await add.click( { timeout: 8000 } ).catch( () => {} ); await mp.waitForTimeout( 3000 );
+				const mc = await mp.evaluate( () => { const e = document.querySelector( '.elementor-menu-cart__main' ); if ( ! e || ! document.querySelector( '.elementor-menu-cart--shown' ) ) { return null; } const r = e.getBoundingClientRect(); return { left: Math.round( r.left ), right: Math.round( r.right ), vw: document.documentElement.clientWidth }; } );
+				ok( ! mc || ( mc.left >= 0 && mc.right <= mc.vw ), 'Mobil – rozbalovací košík se vejde na obrazovku', mc ? JSON.stringify( mc ) : 'košík se po přidání neotevřel' );
+				await mp.goto( fresh( B + '/kosik/' ), { waitUntil: 'domcontentloaded' } );
+				await mp.evaluate( () => document.querySelectorAll( '#cmplz-cookiebanner-container,.cmplz-cookiebanner' ).forEach( ( e ) => e.remove() ) );
+				for ( const r of await mp.$$( 'a.remove' ) ) { await r.click( { timeout: 5000 } ).catch( () => {} ); await mp.waitForTimeout( 1500 ); }
+			}
+		}
+	}
 	await m.close();
 
 	ok( jsErrors.length === 0, 'Chyby JavaScriptu', jsErrors.slice( 0, 3 ).join( ' || ' ) );
