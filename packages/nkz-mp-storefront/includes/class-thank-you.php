@@ -35,6 +35,7 @@ final class ThankYou {
 		// „Mastercard ending in 0025" (platební brána ukládá anglicky) → česky.
 		add_filter( 'woocommerce_order_get_payment_method_title', [ self::class, 'czech_card_title' ], 20 );
 		add_action( 'woocommerce_thankyou', [ $this, 'next_steps' ], 5 );
+		add_filter( 'woocommerce_order_item_name', [ $this, 'item_thumb' ], 20, 2 );
 		add_action( 'woocommerce_thankyou', [ $this, 'vendor_cards' ], 20 );
 		add_action( 'woocommerce_thankyou', [ $this, 'continue_shopping' ], 30 );
 	}
@@ -56,19 +57,34 @@ final class ThankYou {
 		}
 		$number = (string) $order->get_order_number();
 
-		if ( $voc !== '' ) {
-			return sprintf(
-				/* translators: 1: customer first name in vocative, 2: order number */
-				__( 'Děkujeme, %1$s. Objednávka #%2$s dorazila.', 'nkz-mp-storefront' ),
-				esc_html( $voc ),
-				esc_html( $number )
-			);
+		unset( $number ); // číslo je v souhrnu hned pod nadpisem
+		$title = $voc !== ''
+			/* translators: %s: customer first name in vocative */
+			? sprintf( __( 'Děkujeme, %s. Objednávka je přijatá.', 'nkz-mp-storefront' ), esc_html( $voc ) )
+			: esc_html__( 'Děkujeme. Objednávka je přijatá.', 'nkz-mp-storefront' );
+		$email = (string) $order->get_billing_email();
+		$sub   = $email !== ''
+			/* translators: %s: customer e-mail */
+			? sprintf( __( 'Potvrzení jsme poslali na %s.', 'nkz-mp-storefront' ), '<b>' . esc_html( $email ) . '</b>' )
+			: '';
+		// Uvnitř <p> od WooCommerce, proto jen inline prvky.
+		return '<span class="nkzmp-thx-title">' . $title . '</span>'
+			. ( $sub !== '' ? '<span class="nkzmp-thx-sub">' . $sub . '</span>' : '' );
+	}
+
+	/**
+	 * Obrázek produktu u položky v podrobnostech objednávky (jen děkovací stránka).
+	 *
+	 * @param string $name
+	 * @param mixed  $item
+	 */
+	public function item_thumb( $name, $item ) {
+		if ( ! $item instanceof \WC_Order_Item_Product || ! function_exists( 'is_wc_endpoint_url' ) || ! is_wc_endpoint_url( 'order-received' ) ) {
+			return $name;
 		}
-		return sprintf(
-			/* translators: %s: order number */
-			__( 'Děkujeme. Objednávka #%s dorazila.', 'nkz-mp-storefront' ),
-			esc_html( $number )
-		);
+		$product = $item->get_product();
+		$img     = $product ? $product->get_image( 'woocommerce_gallery_thumbnail', [ 'class' => 'nkzmp-thx-thumb', 'loading' => 'lazy' ] ) : '';
+		return $img !== '' ? '<span class="nkzmp-thx-item">' . $img . '<span class="nkzmp-thx-item__name">' . $name . '</span></span>' : $name;
 	}
 
 	/** „Co se stane teď" 3-step strip. */
@@ -127,8 +143,9 @@ final class ThankYou {
 		echo '<section class="nkzmp-thx-steps" aria-label="' . esc_attr__( 'Co se stane teď', 'nkz-mp-storefront' ) . '">';
 		echo '<h2 class="nkzmp-thx-steps__title">' . esc_html__( 'Co se stane teď', 'nkz-mp-storefront' ) . '</h2>';
 		echo '<ol class="nkzmp-thx-steps__list">';
-		foreach ( $steps as $s ) {
-			echo '<li class="nkzmp-thx-step">';
+		foreach ( $steps as $i => $s ) {
+			// První krok (potvrzení e-mailem) už proběhl – fajfka.
+			echo '<li class="nkzmp-thx-step' . ( $i === 0 ? ' is-done' : '' ) . '">';
 			echo '<span class="nkzmp-thx-step__num">' . esc_html( $s['n'] ) . '</span>';
 			echo '<div class="nkzmp-thx-step__body">';
 			echo '<h3 class="nkzmp-thx-step__h">' . esc_html( $s['h'] ) . '</h3>';
@@ -266,8 +283,14 @@ final class ThankYou {
 		}
 		echo '<div class="nkzmp-thx-cta">';
 		echo '<a class="nkzmp-thx-cta__btn" href="' . esc_url( $shop ) . '">'
-			. esc_html__( 'Pokračovat v prohlížení tvoreb', 'nkz-mp-storefront' )
+			. esc_html__( 'Pokračovat v nákupu', 'nkz-mp-storefront' )
 			. '</a>';
+		// Přihlášený zákazník má objednávky v účtu; host účet nemá.
+		if ( is_user_logged_in() && function_exists( 'wc_get_account_endpoint_url' ) ) {
+			echo '<a class="nkzmp-thx-cta__btn nkzmp-thx-cta__btn--sec" href="' . esc_url( wc_get_account_endpoint_url( 'orders' ) ) . '">'
+				. esc_html__( 'Moje objednávky', 'nkz-mp-storefront' )
+				. '</a>';
+		}
 		echo '</div>';
 	}
 }
