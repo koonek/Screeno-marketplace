@@ -36,6 +36,18 @@ final class Assets {
 		if ( is_admin() ) {
 			return;
 		}
+		// Rozbalovací košík (všechny šířky): údaje o položce pod sebou místo
+		// dvou úzkých sloupců, název se zalamuje; podmínky poukazu jen
+		// v košíku a pokladně (v rozbalovacím košíku jen překážely).
+		echo '<style id="nkzmp-minicart">'
+			. 'html body .elementor-menu-cart__main .elementor-menu-cart__product-name{white-space:normal!important;overflow:visible!important;overflow-wrap:anywhere;min-width:0}'
+			. 'html body .elementor-menu-cart__main .elementor-menu-cart__product-name a{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}'
+			. 'html body .elementor-menu-cart__main dl.variation{display:block!important;margin:4px 0 0!important;font-size:13px;line-height:1.4}'
+			. 'html body .elementor-menu-cart__main dl.variation dt,html body .elementor-menu-cart__main dl.variation dd{display:inline!important;float:none!important;width:auto!important;margin:0!important;padding:0!important}'
+			. 'html body .elementor-menu-cart__main dl.variation dd p{display:inline;margin:0}'
+			. 'html body .elementor-menu-cart__main dl.variation dd::after{content:"";display:block}'
+			. 'html body .elementor-menu-cart__main dl.variation .variation-Podmnkypoukazu{display:none!important}'
+			. '</style>' . "\n";
 		echo '<style id="nkzmp-minicart-mobile">@media (max-width:767px){'
 			. 'html body .elementor-menu-cart__container{position:fixed!important;left:12px!important;right:12px!important;top:var(--nkzmp-mc-top,90px)!important;width:auto!important;max-width:none!important;z-index:9999!important}'
 			. 'html body .elementor-menu-cart__container .elementor-menu-cart__main{width:100%!important;max-width:100%!important;left:auto!important;right:auto!important;margin:0!important;box-sizing:border-box}'
