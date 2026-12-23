@@ -109,7 +109,7 @@ final class BillingEmails {
 		return [
 			sprintf( __( 'Platba členství neprošla — %s', 'nkz-mp-vendor-billing' ), $placeholders['site_name'] ),
 			sprintf(
-				__( "Ahoj %1\$s,\n\nplatba za měsíční členství nám nedorazila. Prodávat můžeš dál do %2\$s, pak produkty dočasně skryjeme.\n\nOprav platební metodu tady:\n%3\$s", 'nkz-mp-vendor-billing' ),
+				__( "Ahoj %1\$s,\n\nplatba za členství nám nedorazila. Prodávat můžeš dál do %2\$s, pak produkty dočasně skryjeme.\n\nOprav platební metodu tady:\n%3\$s", 'nkz-mp-vendor-billing' ),
 				$placeholders['name'],
 				$placeholders['deadline'],
 				$placeholders['billing_url']

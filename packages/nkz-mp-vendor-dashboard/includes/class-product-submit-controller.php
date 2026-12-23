@@ -174,6 +174,10 @@ final class ProductSubmitController {
 			$product = $use_variations ? new \WC_Product_Variable() : new \WC_Product_Simple();
 		}
 
+		// Slovenské značky zadávají ceny v eurech → Kč podle kurzu ČNB.
+		$cur_cls = '\\NKZMP\\Storefront\\Currency';
+		$in_eur  = class_exists( $cur_cls ) && $cur_cls::vendor_currency( $vendor_id ) === 'EUR';
+
 		$product->set_name( $title );
 		$product->set_short_description( $short );
 
@@ -198,11 +202,18 @@ final class ProductSubmitController {
 			$attribute->set_variation( true );
 			$product->set_attributes( [ $attribute ] );
 		} else {
-			$product->set_regular_price( $price );
-			if ( $sale !== '' && is_numeric( $sale ) ) {
-				$product->set_sale_price( $sale );
+			if ( $in_eur ) {
+				$cur_cls::apply_eur( $product, $price, ( $sale !== '' && is_numeric( $sale ) ) ? $sale : '' );
 			} else {
-				$product->set_sale_price( '' );
+				$product->set_regular_price( $price );
+				if ( $sale !== '' && is_numeric( $sale ) ) {
+					$product->set_sale_price( $sale );
+				} else {
+					$product->set_sale_price( '' );
+				}
+				// Prodejce přešel na Kč – eurová cena už neplatí.
+				$product->delete_meta_data( '_nkzmp_price_eur' );
+				$product->delete_meta_data( '_nkzmp_sale_price_eur' );
 			}
 			$product->set_manage_stock( $manage );
 			if ( $manage && $qty !== null ) {
@@ -283,8 +294,12 @@ final class ProductSubmitController {
 				$variation = new \WC_Product_Variation();
 				$variation->set_parent_id( $product_id );
 				$variation->set_attributes( [ $attr_key => $v['label'] ] );
-				$variation->set_regular_price( (string) $v['price'] );
-				$variation->set_sale_price( $v['sale'] !== '' ? (string) $v['sale'] : '' );
+				if ( $in_eur ) {
+					$cur_cls::apply_eur( $variation, (string) $v['price'], $v['sale'] !== '' ? (string) $v['sale'] : '' );
+				} else {
+					$variation->set_regular_price( (string) $v['price'] );
+					$variation->set_sale_price( $v['sale'] !== '' ? (string) $v['sale'] : '' );
+				}
 				if ( $v['stock'] !== null ) {
 					$variation->set_manage_stock( true );
 					$variation->set_stock_quantity( (int) $v['stock'] );

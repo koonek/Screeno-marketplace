@@ -84,7 +84,7 @@ final class ShipDeadline {
 	 * Skladové = standardních 5; na objednávku = hodnota z produktu.
 	 */
 	public static function product_days( int $product_id ): int {
-		$days = (int) get_post_meta( $product_id, self::PREORDER_META, true );
+		$days = self::stored_days( $product_id );
 		if ( $days > 0 ) {
 			$allowed = array_keys( self::preorder_options() );
 			// Neznámou hodnotu (změna nabídky) zaokrouhlíme na nejbližší vyšší.
@@ -104,7 +104,50 @@ final class ShipDeadline {
 
 	/** Je produkt „na objednávku"? */
 	public static function is_preorder( int $product_id ): bool {
-		return (int) get_post_meta( $product_id, self::PREORDER_META, true ) > 0;
+		return self::stored_days( $product_id ) > 0;
+	}
+
+	/**
+	 * Lhůta „na objednávku" z produktu (0 = skladová položka).
+	 *
+	 * Produkty nahrané před zavedením lhůty nemají meta uložené, ale mají
+	 * vypnuté hlídání skladu – formulář prodejce je proto ukazuje jako
+	 * „Vyrábím na objednávku" s výchozí lhůtou. Web je musí brát stejně,
+	 * jinak zákazník vidí „Skladem, do 5 dnů" (stalo se u nama studio).
+	 */
+	private static function stored_days( int $product_id ): int {
+		$days = (int) get_post_meta( $product_id, self::PREORDER_META, true );
+		if ( $days > 0 ) {
+			return $days;
+		}
+		return self::legacy_made_to_order( $product_id ) ? (int) array_key_first( self::preorder_options() ) : 0;
+	}
+
+	/** Starší produkt prodejce bez hlídání skladu = na objednávku. */
+	private static function legacy_made_to_order( int $product_id ): bool {
+		static $memo = [];
+		if ( isset( $memo[ $product_id ] ) ) {
+			return $memo[ $product_id ];
+		}
+		$vendor = (int) get_post_meta( $product_id, '_nkzmp_vendor_id', true ) ?: (int) get_post_meta( $product_id, '_nkv_vendor_id', true );
+		$result = false;
+		if ( $vendor > 0 && function_exists( 'wc_get_product' ) ) {
+			$product = wc_get_product( $product_id );
+			if ( $product instanceof \WC_Product && ! $product->get_manage_stock() && ! $product->is_virtual() && $product->is_in_stock() ) {
+				$result = true;
+				// Varianty s vlastním počtem kusů nejsou „na objednávku".
+				if ( $product->is_type( 'variable' ) ) {
+					foreach ( $product->get_children() as $cid ) {
+						$child = wc_get_product( $cid );
+						if ( $child && $child->get_manage_stock() === true ) {
+							$result = false;
+							break;
+						}
+					}
+				}
+			}
+		}
+		return $memo[ $product_id ] = (bool) apply_filters( 'nkzmp/v1/dashboard/legacy_made_to_order', $result, $product_id );
 	}
 
 	/** Čas zaplacení (fallback vytvoření), nebo 0. */

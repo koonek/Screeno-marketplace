@@ -60,6 +60,13 @@ final class ProductFormView {
 		$desc          = $product ? $product->get_description() : '';
 		$regular_price = $product ? $product->get_regular_price() : '';
 		$sale_price    = $product ? $product->get_sale_price() : '';
+		// Slovenské značky zadávají ceny v eurech (na webu se přepočtou na Kč).
+		$cur_cls  = '\\NKZMP\\Storefront\\Currency';
+		$in_eur   = class_exists( $cur_cls ) && $cur_cls::vendor_currency( \NKZMP\Dashboard\VendorContext::current_vendor_id() ) === 'EUR';
+		if ( $in_eur && $product && ! $product->is_type( 'variable' ) ) {
+			$regular_price = $cur_cls::eur_of( $product );
+			$sale_price    = $product->get_sale_price() !== '' ? $cur_cls::eur_of( $product, true ) : '';
+		}
 		$manage_stock  = $product ? $product->get_manage_stock() : false;
 		$stock_qty     = $product && $product->get_stock_quantity() ? (int) $product->get_stock_quantity() : '';
 		$current_cats  = $product ? wp_get_post_terms( $product->get_id(), 'product_cat', [ 'fields' => 'ids' ] ) : [];
@@ -85,8 +92,8 @@ final class ProductFormView {
 				$cvattrs = $cv->get_attributes();
 				$existing_variations[] = [
 					'label' => $cvattrs ? (string) reset( $cvattrs ) : '',
-					'price' => (string) $cv->get_regular_price(),
-					'sale'  => (string) $cv->get_sale_price(),
+					'price' => $in_eur ? $cur_cls::eur_of( $cv ) : (string) $cv->get_regular_price(),
+					'sale'  => $in_eur ? ( $cv->get_sale_price() !== '' ? $cur_cls::eur_of( $cv, true ) : '' ) : (string) $cv->get_sale_price(),
 					'stock' => ( $cv->get_manage_stock() && $cv->get_stock_quantity() !== null ) ? (string) (int) $cv->get_stock_quantity() : '',
 				];
 			}
@@ -161,14 +168,24 @@ final class ProductFormView {
 				<section class="nkzmp-vd-form-section">
 					<header class="nkzmp-vd-form-shead"><span class="num">02</span><h2><?php esc_html_e( 'Cena a sklad', 'nkz-mp-vendor-dashboard' ); ?></h2></header>
 
-					<div class="nkzmp-vd-grid-2">
+					<p class="nkzmp-vd-note" data-nkzmp-var-note style="display:none;margin:0 0 12px;">
+						<?php esc_html_e( 'Produkt má varianty – cenu a počet kusů nastavíš u každé varianty níže (2b).', 'nkz-mp-vendor-dashboard' ); ?>
+					</p>
+					<div class="nkzmp-vd-grid-2" data-nkzmp-baseprice>
 						<div class="nkzmp-vd-field">
-							<label for="vd_price"><?php esc_html_e( 'Cena', 'nkz-mp-vendor-dashboard' ); ?> <span class="req">*</span></label>
+							<label for="vd_price"><?php echo esc_html( $in_eur ? __( 'Cena (€)', 'nkz-mp-vendor-dashboard' ) : __( 'Cena', 'nkz-mp-vendor-dashboard' ) ); ?> <span class="req">*</span></label>
 							<input id="vd_price" type="number" name="regular_price" required min="0" step="0.01" value="<?php echo esc_attr( $regular_price ); ?>" />
-							<small><?php echo esc_html( sprintf( __( 'V měně %s', 'nkz-mp-vendor-dashboard' ), get_woocommerce_currency() ) ); ?></small>
+							<small><?php
+							if ( $in_eur ) {
+								/* translators: %s: kurz */
+								echo esc_html( sprintf( __( 'V eurech. Zákazníci platící v Kč uvidí cenu přepočtenou podle denního kurzu ČNB (dnes 1 € = %s Kč).', 'nkz-mp-vendor-dashboard' ), number_format( $cur_cls::rate(), 2, ',', ' ' ) ) );
+							} else {
+								echo esc_html( sprintf( __( 'V měně %s', 'nkz-mp-vendor-dashboard' ), get_woocommerce_currency() ) );
+							}
+							?></small>
 						</div>
 						<div class="nkzmp-vd-field">
-							<label for="vd_sale"><?php esc_html_e( 'Akční cena', 'nkz-mp-vendor-dashboard' ); ?></label>
+							<label for="vd_sale"><?php echo esc_html( $in_eur ? __( 'Akční cena (€)', 'nkz-mp-vendor-dashboard' ) : __( 'Akční cena', 'nkz-mp-vendor-dashboard' ) ); ?></label>
 							<input id="vd_sale" type="number" name="sale_price" min="0" step="0.01" value="<?php echo esc_attr( $sale_price ); ?>" />
 							<small><?php esc_html_e( 'Volitelné. Pokud chceš zlevnit.', 'nkz-mp-vendor-dashboard' ); ?></small>
 						</div>
@@ -230,14 +247,21 @@ final class ProductFormView {
 
 						function sync(){
 							var onDemand = chk.checked;
+							// S variantami se sklad zadává u variant – hlavní pole se schová.
+							var hv = document.getElementById('nkzmp-has-var');
+							var variants = !!(hv && hv.checked);
 							if (qty) {
-								qty.disabled = onDemand;
-								qty.required = !onDemand;
+								qty.disabled = onDemand || variants;
+								qty.required = !onDemand && !variants;
 								var field = qty.closest('.nkzmp-vd-field');
-								if (field) { field.style.opacity = onDemand ? '.45' : ''; }
+								if (field) {
+									field.style.opacity = onDemand ? '.45' : '';
+									field.style.display = variants ? 'none' : '';
+								}
 							}
 							if (pre) { pre.style.display = onDemand ? '' : 'none'; }
 						}
+						window.nkzmpStockSync = sync;
 
 						chk.addEventListener('change', sync);
 						sync();
@@ -248,7 +272,8 @@ final class ProductFormView {
 						var form = chk.form || chk.closest('form');
 						if (form) {
 							form.addEventListener('submit', function(){
-								if (qty && !chk.checked) { qty.disabled = false; }
+								var hv2 = document.getElementById('nkzmp-has-var');
+								if (qty && !chk.checked && !(hv2 && hv2.checked)) { qty.disabled = false; }
 							});
 						}
 					})();
@@ -351,9 +376,18 @@ final class ProductFormView {
 					var add  = document.getElementById('nkzmp-var-add');
 					var base = document.getElementById('vd_price');
 					if(!chk||!body||!rows||!tpl||!add){ return; }
+					var baseBox = document.querySelector('[data-nkzmp-baseprice]');
+					var note    = document.querySelector('[data-nkzmp-var-note]');
 					function sync(){
 						body.style.display = chk.checked ? '' : 'none';
 						if(base){ if(chk.checked){ base.removeAttribute('required'); } else { base.setAttribute('required','required'); } }
+						// Cena a akční cena hlavního produktu u variant nedávají smysl.
+						if(baseBox){
+							baseBox.style.display = chk.checked ? 'none' : '';
+							baseBox.querySelectorAll('input').forEach(function(i){ i.disabled = chk.checked; });
+						}
+						if(note){ note.style.display = chk.checked ? '' : 'none'; }
+						if(typeof window.nkzmpStockSync === 'function'){ window.nkzmpStockSync(); }
 					}
 					chk.addEventListener('change', sync);
 					add.addEventListener('click', function(){
@@ -523,13 +557,18 @@ final class ProductFormView {
 		<?php
 	}
 
+	/** Zadává aktuální prodejce ceny v eurech? */
+	private static function in_eur(): bool {
+		return class_exists( \NKZMP\Storefront\Currency::class ) && \NKZMP\Storefront\Currency::vendor_currency( \NKZMP\Dashboard\VendorContext::current_vendor_id() ) === 'EUR';
+	}
+
 	/** Jeden řádek varianty (volba + cena + akce + sklad + smazat). */
 	private static function render_var_row( array $r ): void {
 		?>
 		<div class="nkzmp-vd-var-row" style="display:flex;gap:8px;margin-bottom:6px;align-items:center;">
 			<input type="text" name="var_label[]" style="flex:2;" maxlength="60" value="<?php echo esc_attr( (string) ( $r['label'] ?? '' ) ); ?>" placeholder="<?php esc_attr_e( 'A4', 'nkz-mp-vendor-dashboard' ); ?>" />
-			<input type="number" name="var_price[]" style="flex:1;" min="0" step="0.01" value="<?php echo esc_attr( (string) ( $r['price'] ?? '' ) ); ?>" placeholder="<?php esc_attr_e( 'cena', 'nkz-mp-vendor-dashboard' ); ?>" />
-			<input type="number" name="var_sale[]" style="flex:1;" min="0" step="0.01" value="<?php echo esc_attr( (string) ( $r['sale'] ?? '' ) ); ?>" placeholder="<?php esc_attr_e( 'akce', 'nkz-mp-vendor-dashboard' ); ?>" />
+			<input type="number" name="var_price[]" style="flex:1;" min="0" step="0.01" value="<?php echo esc_attr( (string) ( $r['price'] ?? '' ) ); ?>" placeholder="<?php echo esc_attr( self::in_eur() ? __( 'cena €', 'nkz-mp-vendor-dashboard' ) : __( 'cena', 'nkz-mp-vendor-dashboard' ) ); ?>" />
+			<input type="number" name="var_sale[]" style="flex:1;" min="0" step="0.01" value="<?php echo esc_attr( (string) ( $r['sale'] ?? '' ) ); ?>" placeholder="<?php echo esc_attr( self::in_eur() ? __( 'akce €', 'nkz-mp-vendor-dashboard' ) : __( 'akce', 'nkz-mp-vendor-dashboard' ) ); ?>" />
 			<input type="number" name="var_stock[]" style="flex:1;" min="0" step="1" value="<?php echo esc_attr( (string) ( $r['stock'] ?? '' ) ); ?>" placeholder="<?php esc_attr_e( 'sklad (ks) *', 'nkz-mp-vendor-dashboard' ); ?>" />
 			<button type="button" class="nkzmp-vd-var-del" aria-label="<?php esc_attr_e( 'Smazat variantu', 'nkz-mp-vendor-dashboard' ); ?>" style="width:32px;height:32px;border:1px solid #ddd;background:#fff;border-radius:6px;cursor:pointer;font-size:18px;line-height:1;">×</button>
 		</div>

@@ -97,7 +97,7 @@ final class ShopLoop {
 	 *
 	 * @return array{0:string,1:bool} [text, je na objednávku]
 	 */
-	private function delivery_text( int $product_id ): array {
+	public function delivery_text( int $product_id ): array {
 		if ( ! class_exists( \NKZMP\Dashboard\ShipDeadline::class ) ) {
 			return [ '', false ];
 		}
@@ -108,9 +108,9 @@ final class ShopLoop {
 		}
 		$text = $preorder
 			/* translators: %d: počet dní */
-			? sprintf( __( 'Na objednávku — odesíláme do %d dnů', 'nkz-mp-storefront' ), $days )
+			? sprintf( __( 'Na objednávku – odeslání nejpozději do %d dnů', 'nkz-mp-storefront' ), $days )
 			/* translators: %d: počet dní */
-			: sprintf( __( 'Skladem — odesíláme do %d dnů', 'nkz-mp-storefront' ), $days );
+			: sprintf( __( 'Skladem – odeslání nejpozději do %d dnů', 'nkz-mp-storefront' ), $days );
 
 		return [ (string) apply_filters( 'nkzmp/v1/storefront/delivery_text', $text, $product_id, $days, $preorder ), $preorder ];
 	}
@@ -346,6 +346,16 @@ final class ShopLoop {
 		];
 	}
 
+	/** Avatar a jméno tvůrce nad názvem produktu (nový vzhled). */
+	public function single_vendor_line(): void {
+		$vendor = self::resolve_current_product_vendor();
+		if ( ! $vendor ) {
+			return;
+		}
+		$avatar = $vendor['avatar_id'] ? wp_get_attachment_image( $vendor['avatar_id'], [ 80, 80 ], false, [ 'class' => 'nkzmp-rd-by__img', 'alt' => '' ] ) : '';
+		echo '<a class="nkzmp-rd-by" href="' . esc_url( $vendor['url'] ) . '" rel="author">' . $avatar . '<span>' . esc_html( $vendor['name'] ) . '</span></a>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WP vrací escapované HTML.
+	}
+
 	/** Render badge ve 2 variantách: 'shop' (uppercase mini) nebo 'single' (větší pod titulem). */
 	private static function render_vendor_badge( array $vendor, string $context ): void {
 		$class    = $context === 'single' ? 'nkzmp-single-vendor' : 'nkzmp-shop-vendor';
@@ -417,7 +427,7 @@ final class ShopLoop {
 		woocommerce_wp_checkbox( [
 			'id'          => '_nkzmp_hide_delivery',
 			'label'       => __( 'Skrýt dodací lhůtu', 'nkz-mp-storefront' ),
-			'description' => __( 'Nezobrazovat u produktu „Skladem – odesíláme do X dnů". Hodí se u vstupenek, poukazů a dalších věcí, které se nikam neposílají.', 'nkz-mp-storefront' ),
+			'description' => __( 'Nezobrazovat u produktu „Skladem – odeslání nejpozději do X dnů". Hodí se u vstupenek, poukazů a dalších věcí, které se nikam neposílají.', 'nkz-mp-storefront' ),
 			'desc_tip'    => false,
 		] );
 	}

@@ -179,6 +179,10 @@ html body .nkzmp-vendor-header__meta {
 	overflow: hidden;
 	transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
+.nkzmp-vendor-product-wrap { position: relative; display: flex; transition: transform 0.18s ease; }
+.nkzmp-vendor-product-wrap > .nkzmp-vendor-product { flex: 1 1 auto; min-width: 0; }
+.nkzmp-vendor-product-wrap:hover { transform: translateY(-3px); }
+.nkzmp-vendor-product-wrap > .nkzmp-vendor-product:hover { transform: none; }
 .nkzmp-vendor-product:hover {
 	transform: translateY(-3px);
 	box-shadow: var(--nkzmp-shadow);
