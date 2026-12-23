@@ -97,7 +97,7 @@ final class ShopLoop {
 	 *
 	 * @return array{0:string,1:bool} [text, je na objednávku]
 	 */
-	private function delivery_text( int $product_id ): array {
+	public function delivery_text( int $product_id ): array {
 		if ( ! class_exists( \NKZMP\Dashboard\ShipDeadline::class ) ) {
 			return [ '', false ];
 		}
@@ -344,6 +344,16 @@ final class ShopLoop {
 			'avatar_id' => (int) get_post_thumbnail_id( $vid ),
 			'bio'       => $bio,
 		];
+	}
+
+	/** Avatar a jméno tvůrce nad názvem produktu (nový vzhled). */
+	public function single_vendor_line(): void {
+		$vendor = self::resolve_current_product_vendor();
+		if ( ! $vendor ) {
+			return;
+		}
+		$avatar = $vendor['avatar_id'] ? wp_get_attachment_image( $vendor['avatar_id'], [ 80, 80 ], false, [ 'class' => 'nkzmp-rd-by__img', 'alt' => '' ] ) : '';
+		echo '<a class="nkzmp-rd-by" href="' . esc_url( $vendor['url'] ) . '" rel="author">' . $avatar . '<span>' . esc_html( $vendor['name'] ) . '</span></a>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WP vrací escapované HTML.
 	}
 
 	/** Render badge ve 2 variantách: 'shop' (uppercase mini) nebo 'single' (větší pod titulem). */

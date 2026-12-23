@@ -84,6 +84,8 @@ final class Settings {
 			'wc_coupons'          => 'no',
 			// Výchozí řazení obchodu: mix (střídání značek) | date (novinky).
 			'default_sort'        => 'mix',
+			// Nový vzhled produktu, košíku, pokladny a obchodu (12/2026).
+			'redesign'            => 'yes',
 		];
 		$saved = get_option( self::OPTION, [] );
 		return array_merge( $defaults, is_array( $saved ) ? $saved : [] );
@@ -111,6 +113,7 @@ final class Settings {
 			'eur_rate'            => __( 'Kurz eura', 'nkz-mp-storefront' ),
 			'wc_coupons'          => __( 'Pole „Uplatnit kód" (slevové kupóny)', 'nkz-mp-storefront' ),
 			'default_sort'        => __( 'Výchozí řazení obchodu', 'nkz-mp-storefront' ),
+			'redesign'            => __( 'Nový vzhled obchodu', 'nkz-mp-storefront' ),
 		];
 		foreach ( $fields as $key => $label ) {
 			add_settings_field(
@@ -187,6 +190,11 @@ final class Settings {
 		if ( 'eur_switch' === $key ) {
 			echo '<select name="' . esc_attr( $name ) . '"><option value="yes"' . selected( $value, 'yes', false ) . '>' . esc_html__( 'Ano', 'nkz-mp-storefront' ) . '</option><option value="no"' . selected( $value, 'no', false ) . '>' . esc_html__( 'Ne', 'nkz-mp-storefront' ) . '</option></select>';
 			echo '<p class="description">' . wp_kses_post( __( 'Přepínač vložíš do hlavičky webu shortcodem <code>[nkzmp_currency]</code>. Zákazník se slovensky nastaveným prohlížečem vidí eura automaticky. Platí se vždy v Kč – v košíku a pokladně to zákazník uvidí.', 'nkz-mp-storefront' ) ) . '</p>';
+			return;
+		}
+		if ( 'redesign' === $key ) {
+			echo '<select name="' . esc_attr( $name ) . '"><option value="yes"' . selected( $value, 'yes', false ) . '>' . esc_html__( 'Ano', 'nkz-mp-storefront' ) . '</option><option value="no"' . selected( $value, 'no', false ) . '>' . esc_html__( 'Ne – původní vzhled', 'nkz-mp-storefront' ) . '</option></select>';
+			echo '<p class="description">' . esc_html__( 'Platí pro detail produktu, košík, pokladnu a výpis obchodu. Po změně promaž mezipaměť (Cloudflare).', 'nkz-mp-storefront' ) . '</p>';
 			return;
 		}
 		if ( 'default_sort' === $key ) {

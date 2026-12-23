@@ -76,6 +76,21 @@ final class ShopDiscovery {
 		return $cache;
 	}
 
+	/** Hledání se už vypsalo vedle nadpisu stránky (nový vzhled). */
+	private bool $search_done = false;
+
+	public function render_search_in_header(): void {
+		if ( $this->search_done || ! self::applicable() ) {
+			return;
+		}
+		$this->search_done = true;
+		// Hledání z filtrů (?q=) ukázat tady – filtry vlastní pole nemají.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- veřejný filtr výpisu.
+		$q = is_search() ? (string) get_search_query( false ) : sanitize_text_field( wp_unslash( (string) ( $_GET['q'] ?? '' ) ) );
+		$this->styles();
+		$this->search_form( $q );
+	}
+
 	public function render(): void {
 		static $done = false;
 		if ( $done || ! self::applicable() ) {
@@ -90,7 +105,9 @@ final class ShopDiscovery {
 		// i se styly do nového obsahu, takže pás značek nezmizí.
 		echo '<div class="nkzmp-discover">';
 		$this->styles();
-		$this->search_form( $query );
+		if ( ! $this->search_done ) {
+			$this->search_form( $query );
+		}
 
 		if ( $query !== '' ) {
 			$this->matching_vendors( $vendors, $query );

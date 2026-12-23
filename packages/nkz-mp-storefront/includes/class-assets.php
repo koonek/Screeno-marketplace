@@ -51,6 +51,9 @@ final class Assets {
 		echo '<style id="nkzmp-minicart-mobile">@media (max-width:767px){'
 			. 'html body .elementor-menu-cart__container{position:fixed!important;left:12px!important;right:12px!important;top:var(--nkzmp-mc-top,90px)!important;width:auto!important;max-width:none!important;z-index:9999!important}'
 			. 'html body .elementor-menu-cart__container .elementor-menu-cart__main{width:100%!important;max-width:100%!important;left:auto!important;right:auto!important;margin:0!important;box-sizing:border-box}'
+			// Částka vedle ikony košíku odsouvala na telefonu ikonu menu za okraj
+			// obrazovky. Počet kusů u ikony zůstává.
+			. '}@media (max-width:480px){html body .elementor-menu-cart__toggle .elementor-button-text{display:none!important}'
 			. '}</style>' . "\n";
 	}
 

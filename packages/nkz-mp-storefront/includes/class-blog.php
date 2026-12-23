@@ -33,6 +33,7 @@ final class Blog {
 
 	public function init(): void {
 		add_shortcode( 'nkzmp_blog', [ $this, 'shortcode' ] );
+		add_shortcode( 'nkzmp_blog_latest', [ $this, 'latest_shortcode' ] );
 		add_action( 'admin_init', [ $this, 'maybe_create_page' ] );
 		add_filter( 'the_content', [ $this, 'single_wrap' ], 20 );
 		add_filter( 'body_class', [ $this, 'body_class' ] );
@@ -176,6 +177,47 @@ final class Blog {
 		return (string) ob_get_clean();
 	}
 
+	/**
+	 * Nejnovější články na homepage: karty vedle sebe a tlačítko na blog, bez
+	 * rubrik a stránkování. Nadpis sekce se dělá v Elementoru.
+	 *
+	 * [nkzmp_blog_latest count="3" category="rubrika" button="Všechny články"]
+	 * Prázdné button="" tlačítko schová.
+	 *
+	 * @param array|string $atts
+	 */
+	public function latest_shortcode( $atts ): string {
+		$atts = shortcode_atts( [ 'count' => 3, 'category' => '', 'button' => __( 'Všechny články', 'nkz-mp-storefront' ) ], (array) $atts, 'nkzmp_blog_latest' );
+		$args = [
+			'post_type'           => 'post',
+			'post_status'         => 'publish',
+			'posts_per_page'      => max( 1, min( 12, (int) $atts['count'] ) ),
+			'ignore_sticky_posts' => true,
+			'no_found_rows'       => true,
+		];
+		if ( (string) $atts['category'] !== '' ) {
+			$args['category_name'] = sanitize_title( (string) $atts['category'] );
+		}
+		$q = new \WP_Query( $args );
+		if ( ! $q->have_posts() ) {
+			return ''; // žádné články = na homepage nic, ne prázdná sekce
+		}
+		ob_start();
+		$this->css();
+		echo '<div class="nkzmp-blog nkzmp-blog--latest"><div class="nkzmp-blog__grid' . ( (int) $q->post_count === 2 || (int) $q->post_count === 4 ? ' is-two' : '' ) . '">';
+		while ( $q->have_posts() ) {
+			$q->the_post();
+			$this->card( (int) get_the_ID(), false, 'h3' );
+		}
+		wp_reset_postdata();
+		echo '</div>';
+		if ( trim( (string) $atts['button'] ) !== '' ) {
+			echo '<p class="nkzmp-blog__all"><a href="' . esc_url( self::page_url() ) . '">' . esc_html( (string) $atts['button'] ) . '</a></p>';
+		}
+		echo '</div>';
+		return (string) ob_get_clean();
+	}
+
 	private function rubrics( string $current ): void {
 		$terms = get_terms( [ 'taxonomy' => 'category', 'hide_empty' => true, 'exclude' => [ (int) get_option( 'default_category' ) ] ] );
 		if ( is_wp_error( $terms ) || ! $terms ) {
@@ -215,7 +257,7 @@ final class Blog {
 		return '';
 	}
 
-	private function card( int $id, bool $big ): void {
+	private function card( int $id, bool $big, string $tag = 'h2' ): void {
 		$cat  = self::rubric( $id );
 		$link = get_permalink( $id );
 		echo '<article class="nkzmp-blog__card' . ( $big ? ' is-big' : '' ) . '">';
@@ -223,7 +265,7 @@ final class Blog {
 		echo self::card_image( $id, $big ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		echo '</a><div class="nkzmp-blog__body">';
 		echo '<p class="nkzmp-blog__meta">' . ( $cat ? '<span>' . esc_html( $cat ) . '</span>' : '' ) . '<time datetime="' . esc_attr( get_the_date( 'c', $id ) ) . '">' . esc_html( get_the_date( 'j. n. Y', $id ) ) . '</time></p>';
-		echo '<h2 class="nkzmp-blog__title"><a href="' . esc_url( $link ) . '">' . esc_html( get_the_title( $id ) ) . '</a></h2>';
+		echo '<' . tag_escape( $tag ) . ' class="nkzmp-blog__title"><a href="' . esc_url( $link ) . '">' . esc_html( get_the_title( $id ) ) . '</a></' . tag_escape( $tag ) . '>';
 		echo '<p class="nkzmp-blog__excerpt">' . esc_html( wp_trim_words( self::excerpt( $id ), $big ? 40 : 22 ) ) . '</p>';
 		echo '</div></article>';
 	}
@@ -383,6 +425,11 @@ final class Blog {
 		.nkzmp-blog__card.is-big .nkzmp-blog__img{aspect-ratio:3/2}
 		.nkzmp-blog__card.is-big .nkzmp-blog__title{font-size:34px}
 		.nkzmp-blog__card.is-big .nkzmp-blog__excerpt{font-size:17px}
+		.nkzmp-blog.nkzmp-blog--latest{max-width:none;width:100%;padding-bottom:0}
+		@media(min-width:901px){.nkzmp-blog--latest .nkzmp-blog__grid.is-two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+		.nkzmp-blog__all{display:flex;justify-content:center;margin:36px 0 0}
+		.nkzmp-blog__all a,.nkzmp-blog__all a:visited{display:inline-flex;align-items:center;padding:14px 30px;border-radius:999px;background:var(--nb-accent)!important;color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:15px;font-weight:500;line-height:1.2;text-decoration:none!important}
+		.nkzmp-blog__all a:hover,.nkzmp-blog__all a:focus-visible{background:var(--nkzmp-color-accent-hover,#0047c2)!important}
 		.nkzmp-blog__empty{padding:40px 0;font-size:17px;color:rgba(17,17,17,.6)}
 		.nkzmp-blog__pages{margin:40px 0 0;display:flex;justify-content:center;gap:6px}
 		.nkzmp-blog__pages .page-numbers{display:inline-flex;min-width:40px;height:40px;align-items:center;justify-content:center;border-radius:999px;text-decoration:none;color:#111;border:1px solid rgba(17,17,17,.15)}
@@ -412,7 +459,7 @@ final class Blog {
 		.nkzmp-post__back{margin:48px 0 0;padding-bottom:96px}
 		.nkzmp-post__back a{color:var(--nb-accent);font-weight:600;text-decoration:none}
 		@media(max-width:900px){.nkzmp-blog__grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nkzmp-blog__card.is-big{grid-template-columns:1fr;gap:16px}.nkzmp-blog__card.is-big .nkzmp-blog__title{font-size:26px}}
-		@media(max-width:600px){.nkzmp-blog__grid{grid-template-columns:1fr}.nkzmp-post__text{font-size:17px}.nkzmp-blog,.nkzmp-post__back{padding-bottom:64px}}
+		@media(max-width:600px){.nkzmp-blog__grid{grid-template-columns:1fr}.nkzmp-post__text{font-size:17px}.nkzmp-blog,.nkzmp-post__back{padding-bottom:64px}.nkzmp-blog.nkzmp-blog--latest{padding-bottom:0}}
 		</style>
 		<?php
 	}

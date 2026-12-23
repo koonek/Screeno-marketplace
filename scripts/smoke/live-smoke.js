@@ -282,6 +282,24 @@ const fresh = ( u ) => u + ( u.includes( '?' ) ? '&' : '?' ) + 'n=' + Date.now()
 			}
 		}
 	}
+	// Nový vzhled (1.10.13): nadpisy, jedno hledání, řádek o skladu, menu na mobilu.
+	{
+		const one = async ( u ) => { await mp.goto( fresh( B + u ), { waitUntil: 'load', timeout: 60000 } ); await mp.waitForTimeout( 900 ); };
+		await one( '/obchod/' );
+		const sh = await mp.evaluate( () => ( { hledani: [ ...document.querySelectorAll( '.nkzmp-discover__search,.nkzmp-filters__group--search' ) ].filter( ( e ) => e.offsetWidth > 0 ).length, vHlavicce: !! document.querySelector( '.woocommerce-products-header .nkzmp-discover__search' ), stitky: Math.max( 0, ...[ ...document.querySelectorAll( 'ul.products .nkzmp-card-badges' ) ].map( ( e ) => e.children.length ) ) } ) );
+		ok( sh.hledani === 1 && sh.vHlavicce && sh.stitky <= 1, 'Nový vzhled – obchod: jedno hledání u nadpisu, nejvýš jeden štítek', JSON.stringify( sh ) );
+		await one( '/produkt/cerne-opium-sojova-svicka/' );
+		const pr = await mp.evaluate( () => ( { sklad: document.querySelector( '.summary .nkzmp-delivery' )?.textContent || '', stitek: !! document.querySelector( '.summary > p.stock.in-stock' ), popis: !! document.querySelector( '.summary .nkzmp-rd-desc' ), tvurce: !! document.querySelector( '.summary .nkzmp-rd-by' ) } ) );
+		ok( ! pr.stitek && pr.popis && pr.tvurce, 'Nový vzhled – produkt: jeden řádek o skladu, popis u fotky', JSON.stringify( pr ) );
+		await one( '/?add-to-cart=4107' ); await one( '/kosik/' );
+		const ca = await mp.evaluate( () => { const r = [ ...document.querySelectorAll( '.elementor-element.e-n-menu-mobile' ) ].map( ( e ) => e.getBoundingClientRect() ).filter( ( x ) => x.width > 0 ).pop(); return { h1: [ ...document.querySelectorAll( 'h1' ) ].filter( ( e ) => e.offsetWidth > 0 ).map( ( e ) => e.textContent.trim() ), menuRight: r ? Math.round( r.right ) : 0, vw: document.documentElement.clientWidth }; } );
+		ok( ca.h1.length === 1 && ca.h1[ 0 ] === 'Košík', 'Nový vzhled – košík má jeden nadpis', JSON.stringify( ca.h1 ) );
+		ok( ca.menuRight <= ca.vw, 'Mobil – ikona menu se vejde i s plným košíkem', JSON.stringify( ca ) );
+		await one( '/pokladna/' );
+		const ch = await mp.evaluate( () => [ ...document.querySelectorAll( 'h1' ) ].filter( ( e ) => e.offsetWidth > 0 ).map( ( e ) => e.textContent.trim() ) );
+		ok( ch.length === 1 && ch[ 0 ] === 'Pokladna', 'Nový vzhled – pokladna má jeden nadpis', JSON.stringify( ch ) );
+		await one( '/kosik/' ); const rm = await mp.$( 'a.remove' ); if ( rm ) { await mp.goto( await rm.evaluate( ( x ) => x.href ) ); }
+	}
 	await m.close();
 
 	ok( jsErrors.length === 0, 'Chyby JavaScriptu', jsErrors.slice( 0, 3 ).join( ' || ' ) );

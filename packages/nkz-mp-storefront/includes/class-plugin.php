@@ -44,6 +44,7 @@ final class Plugin {
 		AbandonedCart::instance()->init();
 		GiftGuide::instance()->init();
 		ShopDiscovery::instance()->init();
+		Redesign::instance()->init();
 		Shortcodes::instance()->init();
 		LatestProducts::instance()->init();
 		HiddenVendors::instance()->init();
