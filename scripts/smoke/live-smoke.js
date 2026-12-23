@@ -261,11 +261,17 @@ const fresh = ( u ) => u + ( u.includes( '?' ) ? '&' : '?' ) + 'n=' + Date.now()
 	// Rozbalovací košík na mobilu se musí vejít na obrazovku (dřív vyjížděl vlevo).
 	{
 		await mp.goto( fresh( B + '/obchod/' ), { waitUntil: 'load', timeout: 60000 } ); await mp.waitForTimeout( 1200 );
-		const firstProd = await mp.$eval( 'ul.products li.product a.woocommerce-LoopProduct-link', ( a ) => a.href ).catch( () => null );
-		if ( firstProd ) {
-			await mp.goto( fresh( firstProd ), { waitUntil: 'load' } ); await mp.waitForTimeout( 1200 );
+		// Produkt bez variant (ty jdou přidat jedním klikem).
+		const prodLinks = await mp.$$eval( 'ul.products li.product a.woocommerce-LoopProduct-link', ( as ) => as.slice( 0, 8 ).map( ( a ) => a.href ) ).catch( () => [] );
+		let add = null;
+		for ( const u of prodLinks ) {
+			await mp.goto( fresh( u ), { waitUntil: 'load' } ); await mp.waitForTimeout( 1000 );
+			add = await mp.$( 'form.cart:not(.variations_form) button[type=submit]' );
+			if ( add ) { break; }
+		}
+		ok( !! add, 'Mobil – produkt bez variant pro test košíku', add ? '' : 'žádný z prvních 8 produktů' );
+		{
 			await mp.evaluate( () => document.querySelectorAll( '#cmplz-cookiebanner-container,.cmplz-cookiebanner' ).forEach( ( e ) => e.remove() ) );
-			const add = await mp.$( 'form.cart:not(.variations_form) button[type=submit]' );
 			if ( add ) {
 				await add.click( { timeout: 8000 } ).catch( () => {} ); await mp.waitForTimeout( 3000 );
 				const mc = await mp.evaluate( () => { const e = document.querySelector( '.elementor-menu-cart__main' ); if ( ! e || ! document.querySelector( '.elementor-menu-cart--shown' ) ) { return null; } const r = e.getBoundingClientRect(); return { left: Math.round( r.left ), right: Math.round( r.right ), vw: document.documentElement.clientWidth }; } );
