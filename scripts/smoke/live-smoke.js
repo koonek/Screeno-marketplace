@@ -214,6 +214,8 @@ const fresh = ( u ) => u + ( u.includes( '?' ) ? '&' : '?' ) + 'n=' + Date.now()
 	ok( ! ( await p.$( '#coupon_code' ) ) && !! ( await p.$( '[data-nkzmp-voucher-apply]' ) ), 'Košík – jen pole dárkového poukazu' );
 	await go( '/pokladna/', 3500 );
 	if ( await p.$( '#billing_country' ) ) {
+		const phoneReq = await p.$eval( '#billing_phone_field', ( e ) => e.classList.contains( 'validate-required' ) ).catch( () => false );
+		ok( phoneReq, 'Pokladna – telefon povinný' );
 		await p.selectOption( '#billing_country', 'SK' ); await p.dispatchEvent( '#billing_country', 'change' ); await p.waitForTimeout( 1200 );
 		await p.fill( '#billing_address_1', 'Obchodná 1' ); await p.fill( '#billing_city', 'Bratislava' ); await p.fill( '#billing_postcode', '81106' );
 		await p.evaluate( () => window.jQuery && jQuery( document.body ).trigger( 'update_checkout' ) ); await p.waitForTimeout( 5000 );

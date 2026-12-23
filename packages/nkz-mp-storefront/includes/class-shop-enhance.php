@@ -33,7 +33,45 @@ final class ShopEnhance {
 		return (bool) apply_filters( 'nkzmp/v1/storefront/enhance/' . $part, true );
 	}
 
+	/** @param array $fields */
+	public function require_phone_locale( $fields ): array {
+		$fields = (array) $fields;
+		if ( isset( $fields['phone'] ) && apply_filters( 'nkzmp/v1/storefront/require_phone', true ) ) {
+			$fields['phone']['required'] = true;
+		}
+		return $fields;
+	}
+
+	/** @param array $locales */
+	public function require_phone_countries( $locales ): array {
+		$locales = (array) $locales;
+		foreach ( $locales as $cc => $fields ) {
+			if ( is_array( $fields ) && isset( $fields['phone'] ) ) {
+				$locales[ $cc ] = $this->require_phone_locale( $fields );
+			}
+		}
+		return $locales;
+	}
+
+	/** @param array $fields */
+	public function require_phone( $fields ): array {
+		$fields = (array) $fields;
+		if ( isset( $fields['billing_phone'] ) && apply_filters( 'nkzmp/v1/storefront/require_phone', true ) ) {
+			$fields['billing_phone']['required'] = true;
+		}
+		return $fields;
+	}
+
 	public function init(): void {
+		// Telefon v pokladně povinný (Zásilkovna posílá SMS o doručení a
+		// prodejce potřebuje kontakt). WooCommerce ho jinak značí „volitelný“.
+		add_filter( 'woocommerce_billing_fields', [ $this, 'require_phone' ], 20 );
+		// Popisky v pokladně přepisuje skript podle zemí (country locale) –
+		// i tam musí být telefon povinný, jinak ukáže „(volitelný)“.
+		add_filter( 'woocommerce_default_address_fields', [ $this, 'require_phone_locale' ], 20 );
+		add_filter( 'woocommerce_get_country_locale_default', [ $this, 'require_phone_locale' ], 20 );
+		add_filter( 'woocommerce_get_country_locale_base', [ $this, 'require_phone_locale' ], 20 );
+		add_filter( 'woocommerce_get_country_locale', [ $this, 'require_phone_countries' ], 20 );
 		if ( self::on( 'colors' ) ) {
 			add_action( 'wp_head', [ $this, 'brand_colors' ], 99 );
 		}
