@@ -32,6 +32,8 @@ final class ThankYou {
 			return;
 		}
 		add_filter( 'woocommerce_thankyou_order_received_text', [ $this, 'headline' ], 10, 2 );
+		// „Mastercard ending in 0025" (platební brána ukládá anglicky) → česky.
+		add_filter( 'woocommerce_order_get_payment_method_title', [ self::class, 'czech_card_title' ], 20 );
 		add_action( 'woocommerce_thankyou', [ $this, 'next_steps' ], 5 );
 		add_action( 'woocommerce_thankyou', [ $this, 'vendor_cards' ], 20 );
 		add_action( 'woocommerce_thankyou', [ $this, 'continue_shopping' ], 30 );
@@ -142,6 +144,11 @@ final class ThankYou {
 	 * Stačí jedna fyzická položka – smíšená objednávka (vstupenka + miska)
 	 * se balí a posílá jako každá jiná.
 	 */
+	/** @param string $title */
+	public static function czech_card_title( $title ) {
+		return is_string( $title ) ? (string) preg_replace( '/\s+ending in\s+/i', ' končící na ', $title ) : $title;
+	}
+
 	public static function order_needs_shipping( \WC_Order $order ): bool {
 		foreach ( $order->get_items( 'line_item' ) as $item ) {
 			if ( ! $item instanceof \WC_Order_Item_Product ) {

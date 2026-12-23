@@ -1140,19 +1140,31 @@ body.woocommerce-cart .cart_totals .checkout-button,
 	color: var(--nkzmp-color-text);
 }
 .woocommerce-order ul.order_details {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-	gap: 1px;
+	/* flex: buňky posledního řádku se roztáhnou, nikdy prázdné místo */
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0;
 	list-style: none;
-	background: var(--nkzmp-color-border-soft);
+	/* Čáry kreslí buňky samy (stín), ne šedé pozadí mezerou – při
+	   zalomení do dvou řádků tak nezůstane prázdné šedé pole. */
+	background: var(--nkzmp-color-surface);
 	border: 1px solid var(--nkzmp-color-border-soft);
 	border-radius: var(--nkzmp-radius);
 	overflow: hidden;
 	padding: 0;
 	margin: 0 0 32px;
 }
+.woocommerce-order ul.order_details::before,
+.woocommerce-order ul.order_details::after {
+	/* clearfix WooCommerce – v mřížce by z něj byla prázdná šedá pole */
+	display: none !important;
+	content: none !important;
+}
 .woocommerce-order ul.order_details li {
+	flex: 1 1 160px;
+	min-width: 0;
 	background: var(--nkzmp-color-surface);
+	box-shadow: 1px 0 0 var(--nkzmp-color-border-soft), 0 1px 0 var(--nkzmp-color-border-soft);
 	padding: 18px 20px;
 	border: 0;
 	font-size: 14px;
@@ -1170,6 +1182,7 @@ body.woocommerce-cart .cart_totals .checkout-button,
 	text-transform: none;
 	color: var(--nkzmp-color-text);
 	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere; /* dlouhý e-mail se zalomí místo useknutí */
 }
 
 .woocommerce-order .woocommerce-order-details,
@@ -1745,24 +1758,29 @@ html body.woocommerce-checkout #payment ul.payment_methods li .payment_box {
 	margin: 0 0 14px;
 }
 .nkzmp-thx-steps__list {
-	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	gap: 1px;
+	/* 2 nebo 3 kroky vždy přes celou šířku (u elektronické objednávky
+	   jsou jen 2 a třetí sloupec zůstával prázdný a šedý) */
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0;
 	list-style: none;
 	margin: 0;
 	padding: 0;
-	background: var(--nkzmp-color-border-soft);
+	background: var(--nkzmp-color-surface);
 	border: 1px solid var(--nkzmp-color-border-soft);
 	border-radius: var(--nkzmp-radius);
 	overflow: hidden;
 }
 @media (max-width: 720px) {
-	.nkzmp-thx-steps__list { grid-template-columns: 1fr; }
+	.nkzmp-thx-steps__list { flex-direction: column; }
 }
 .nkzmp-thx-step {
+	flex: 1 1 220px;
+	min-width: 0;
 	display: flex;
 	gap: 14px;
 	background: var(--nkzmp-color-surface);
+	box-shadow: 1px 0 0 var(--nkzmp-color-border-soft), 0 1px 0 var(--nkzmp-color-border-soft);
 	padding: 20px 22px;
 	margin: 0;
 }
