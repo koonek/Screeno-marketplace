@@ -42,6 +42,50 @@ final class TicketPicker {
 		// Odeslání formuláře. WC_Form_Handler::add_to_cart_action sedí na
 		// wp_loaded/20 a košík je v tu chvíli už inicializovaný, jedeme za ním.
 		add_action( 'wp_loaded', [ $this, 'handle_submit' ], 25 );
+
+		// Zaplacená objednávka jen se vstupenkami → rovnou „Dokončeno"
+		// (nic se neposílá). Poukazy řeší stejně Voucher (priorita 20).
+		add_filter( 'woocommerce_payment_complete_order_status', [ $this, 'autocomplete' ], 21, 3 );
+	}
+
+	/**
+	 * Jsou v objednávce jen vstupenky (případně i dárkové poukazy)?
+	 *
+	 * Jakmile je v ní cokoli jiného, nebo vstupenka, která se posílá poštou,
+	 * zůstává na ručním / zásilkovém dokončení.
+	 */
+	public static function tickets_only( $order ): bool {
+		if ( ! $order instanceof \WC_Order || ThankYou::order_needs_shipping( $order ) ) {
+			return false;
+		}
+		$tickets = 0;
+		foreach ( $order->get_items( 'line_item' ) as $item ) {
+			// Přepínač „Výběr vstupenek" je na rodiči, položka zná variantu.
+			$parent = $item instanceof \WC_Order_Item_Product ? wc_get_product( $item->get_product_id() ) : null;
+			if ( ! $parent ) {
+				return false;
+			}
+			if ( self::is_enabled( $parent ) ) {
+				++$tickets;
+				continue;
+			}
+			$product = $item->get_product();
+			if ( ! $product || ! Voucher::is_voucher_product( $product ) ) {
+				return false;
+			}
+		}
+		return $tickets > 0;
+	}
+
+	/**
+	 * @param string $status
+	 * @param int    $order_id
+	 * @param mixed  $order
+	 */
+	public function autocomplete( $status, $order_id = 0, $order = null ) {
+		$order = $order instanceof \WC_Order ? $order : wc_get_order( $order_id );
+		$on    = (bool) apply_filters( 'nkzmp/v1/storefront/ticket_autocomplete', true, $order );
+		return $on && self::tickets_only( $order ) ? 'completed' : $status;
 	}
 
 	/** Je picker u tohoto produktu zapnutý a použitelný? */
