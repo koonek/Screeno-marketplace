@@ -158,6 +158,11 @@ const fresh = ( u ) => u + ( u.includes( '?' ) ? '&' : '?' ) + 'n=' + Date.now()
 		ok( st === 200 && ( ! sel || ( await p.$( sel ) ) ), name, 'HTTP ' + st );
 	}
 
+	if ( BLOG !== '/blog/' ) {
+		const old = await ctx.request.get( fresh( B + '/blog/' ) );
+		ok( old.status() === 200 && new URL( old.url() ).pathname === BLOG, 'Stará adresa /blog/ vede na výpis článků', old.url() );
+	}
+
 	// --- Blog: všechny fotky v poměru 3:2 (výpis i náhled článku)
 	await go( BLOG, 1500 );
 	const noPhoto = await p.$$eval( '.nkzmp-blog__card', ( a ) => a.filter( ( c ) => { const i = c.querySelector( '.nkzmp-blog__img img' ); return ! i || ! i.naturalWidth; } ).map( ( c ) => c.querySelector( '.nkzmp-blog__title' ).textContent.trim().slice( 0, 40 ) ) );

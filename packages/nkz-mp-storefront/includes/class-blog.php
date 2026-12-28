@@ -34,6 +34,7 @@ final class Blog {
 	public function init(): void {
 		add_shortcode( 'nkzmp_blog', [ $this, 'shortcode' ] );
 		add_shortcode( 'nkzmp_blog_latest', [ $this, 'latest_shortcode' ] );
+		add_action( 'template_redirect', [ $this, 'redirect_old_listing' ], 1 );
 		add_action( 'admin_init', [ $this, 'maybe_create_page' ] );
 		add_filter( 'the_content', [ $this, 'single_wrap' ], 20 );
 		add_filter( 'body_class', [ $this, 'body_class' ] );
@@ -88,6 +89,33 @@ final class Blog {
 			$html = str_replace( '<img ', '<img srcset="' . esc_attr( $set ) . '" sizes="(max-width: 760px) 100vw, 720px" ', $html );
 		}
 		return $html;
+	}
+
+	/**
+	 * Výpis článků býval na /blog/. Když ho správce přesune (např. /clanky/),
+	 * staré odkazy (newsletter, sítě, Google) vedou na novou adresu.
+	 * Jen když na /blog/ opravdu nic není – články /blog/nazev/ se netýká.
+	 */
+	public function redirect_old_listing(): void {
+		if ( ! is_404() ) {
+			return;
+		}
+		global $wp;
+		$path = trim( (string) ( $wp->request ?? '' ), '/' );
+		if ( ! preg_match( '#^blog(?:/page/(\d+))?$#', $path, $m ) ) {
+			return;
+		}
+		$target = self::page_url();
+		if ( trim( (string) wp_parse_url( $target, PHP_URL_PATH ), '/' ) === trim( (string) wp_parse_url( home_url( '/blog/' ), PHP_URL_PATH ), '/' ) ) {
+			return; // výpis nikam nepřesunutý, není kam přesměrovat
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- veřejný odkaz, parametry se jen předají dál.
+		$args = array_map( 'rawurlencode', array_filter( wp_unslash( $_GET ), 'is_string' ) );
+		if ( ! empty( $m[1] ) ) {
+			$args['strana'] = (int) $m[1];
+		}
+		wp_safe_redirect( $args ? add_query_arg( $args, $target ) : $target, 301 );
+		exit;
 	}
 
 	public static function page_url(): string {
