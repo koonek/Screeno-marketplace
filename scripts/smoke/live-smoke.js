@@ -144,19 +144,22 @@ const fresh = ( u ) => u + ( u.includes( '?' ) ? '&' : '?' ) + 'n=' + Date.now()
 	}
 
 	// --- Detail produktu
-	const prods = [ ...new Set( ( await ( await ctx.request.get( fresh( B + '/obchod/' ) ) ).text() ).match( /https:\/\/[^"]+\/produkt\/[^"]+/g ) || [] ) ].slice( 0, 4 );
-	let withDel = 0;
-	for ( const u of prods ) { await p.goto( u, { waitUntil: 'domcontentloaded' } ); await p.waitForTimeout( 700 ); if ( await p.$( '.nkzmp-delivery' ) ) { withDel++; } }
-	ok( withDel >= prods.length - 1, 'Detail produktu – lhůta odeslání', `${ withDel }/${ prods.length }` );
+	const prods = [ ...new Set( ( await ( await ctx.request.get( fresh( B + '/obchod/' ) ) ).text() ).match( /https:\/\/[^"]+\/produkt\/[^"]+/g ) || [] ) ].slice( 0, 8 );
+	// Vyprodané a elektronické zboží (poukaz, vstupenka) lhůtu nemá mít.
+	let withDel = 0, shippable = 0;
+	for ( const u of prods ) { await p.goto( u, { waitUntil: 'domcontentloaded' } ); await p.waitForTimeout( 700 ); const d = await p.evaluate( () => ( { del: !! document.querySelector( '.summary .nkzmp-delivery' ), out: !! document.querySelector( 'div.product.outofstock' ), el: /poukaz|vstupenk/.test( location.pathname ) || !! document.querySelector( '.nkzmp-tickets' ) } ) ); if ( d.out || d.el ) { continue; } shippable++; if ( d.del ) { withDel++; } }
+	ok( shippable > 0 && withDel === shippable, 'Detail produktu – lhůta odeslání', `${ withDel }/${ shippable } produktů, které se posílají` );
 
-	// --- Stránky
-	for ( const [ path, name, sel ] of [ [ '/blog/', 'Blog', '.nkzmp-blog' ], [ '/registrace/', 'Registrace', '.nkzmp-steps' ], [ '/oblibene/', 'Oblíbené', null ] ] ) {
+	// --- Stránky (adresu výpisu článků si správce může změnit – vzít ji z homepage)
+	const blogUrl = ( ( await ( await ctx.request.get( fresh( B + '/marketplace/' ) ) ).text() ).match( /nkzmp-blog__all"><a href="([^"]+)"/ ) || [] )[ 1 ] || B + '/blog/';
+	const BLOG = new URL( blogUrl ).pathname;
+	for ( const [ path, name, sel ] of [ [ BLOG, 'Blog', '.nkzmp-blog' ], [ '/registrace/', 'Registrace', '.nkzmp-steps' ], [ '/oblibene/', 'Oblíbené', null ] ] ) {
 		st = await go( path, 1000 );
 		ok( st === 200 && ( ! sel || ( await p.$( sel ) ) ), name, 'HTTP ' + st );
 	}
 
 	// --- Blog: všechny fotky v poměru 3:2 (výpis i náhled článku)
-	await go( '/blog/', 1500 );
+	await go( BLOG, 1500 );
 	const noPhoto = await p.$$eval( '.nkzmp-blog__card', ( a ) => a.filter( ( c ) => { const i = c.querySelector( '.nkzmp-blog__img img' ); return ! i || ! i.naturalWidth; } ).map( ( c ) => c.querySelector( '.nkzmp-blog__title' ).textContent.trim().slice( 0, 40 ) ) );
 	ok( noPhoto.length === 0, 'Blog – každá karta má fotku', noPhoto.join( ' | ' ) );
 	const blogRatios = await p.$$eval( '.nkzmp-blog__img img', ( a ) => a.map( ( i ) => { const r = i.getBoundingClientRect(); return r.height ? +( r.width / r.height ).toFixed( 2 ) : 0; } ) );
@@ -172,7 +175,7 @@ const fresh = ( u ) => u + ( u.includes( '?' ) ? '&' : '?' ) + 'n=' + Date.now()
 
 	// --- Blog: odkazy v článcích (dřív „http://https://…" → chyba po kliknutí)
 	{
-		const posts = [ ...new Set( ( await ( await ctx.request.get( fresh( B + '/blog/' ) ) ).text() ).match( /https?:\/\/[^"]+\/blog\/[a-z0-9-]+\//g ) || [] ) ].slice( 0, 5 );
+		const posts = [ ...new Set( ( await ( await ctx.request.get( fresh( B + BLOG ) ) ).text() ).match( /https?:\/\/[^"]+\/blog\/[a-z0-9-]+\//g ) || [] ) ].slice( 0, 5 );
 		const broken = [];
 		for ( const post of posts ) {
 			await p.goto( fresh( post ), { waitUntil: 'domcontentloaded' } );
