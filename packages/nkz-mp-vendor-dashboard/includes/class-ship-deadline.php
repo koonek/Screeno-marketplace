@@ -318,6 +318,10 @@ final class ShipDeadline {
 				if ( self::is_vendor_dispatched( $order, $vid ) ) {
 					continue;
 				}
+				// Zákazník odstoupil od celé neodeslané zásilky → neupomínat.
+				if ( class_exists( \NKZMP\Storefront\Withdrawal::class ) && \NKZMP\Storefront\Withdrawal::stops_shipping( $order, $vid ) ) {
+					continue;
+				}
 				$rows[] = [ 'order' => $order, 'vendor_id' => $vid, 'deadline' => $deadline ];
 			}
 		}

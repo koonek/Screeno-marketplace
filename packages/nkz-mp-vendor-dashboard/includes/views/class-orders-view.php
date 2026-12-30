@@ -64,7 +64,7 @@ final class OrdersView {
 									echo esc_html(
 										$resolved
 											? __( 'Vyřízeno.', 'nkz-mp-vendor-dashboard' )
-											: __( 'Zákazník ti zboží pošle zpět. Až dorazí, dej nám vědět. Výplata za tuto objednávku je do té doby pozastavená.', 'nkz-mp-vendor-dashboard' )
+											: ( ( $wd['hold_text'] ?? '' ) ?: __( 'Zákazník ti zboží pošle zpět. Až dorazí, dej nám vědět. Výplata za tuto objednávku je do té doby pozastavená.', 'nkz-mp-vendor-dashboard' ) )
 									);
 									?>
 									<?php if ( ! empty( $wd['reason'] ) ) : ?>
@@ -354,6 +354,9 @@ final class OrdersView {
 		$withdrawal = null;
 		if ( class_exists( \NKZMP\Storefront\Withdrawal::class ) ) {
 			$withdrawal = \NKZMP\Storefront\Withdrawal::record( $order, $vendor_id );
+			if ( $withdrawal && \NKZMP\Storefront\Withdrawal::not_shipped( $order, $vendor_id ) ) {
+				$withdrawal['hold_text'] = \NKZMP\Storefront\Withdrawal::vendor_hold_text( $order, $vendor_id );
+			}
 		}
 
 		return [
@@ -364,7 +367,7 @@ final class OrdersView {
 			'items'        => $lines,
 			'vendor_total' => wc_price( $subtotal, [ 'currency' => $order->get_currency() ] ),
 			'packeta'      => $packeta,
-			'ship'         => self::ship_deadline( $order, $packeta, $needs_shipping, $vendor_id ),
+			'ship'         => $withdrawal && \NKZMP\Storefront\Withdrawal::stops_shipping( $order, $vendor_id ) ? null : self::ship_deadline( $order, $packeta, $needs_shipping, $vendor_id ),
 			'withdrawal'   => $withdrawal,
 			'manual'       => $manual,
 			'order_id'     => $order->get_id(),

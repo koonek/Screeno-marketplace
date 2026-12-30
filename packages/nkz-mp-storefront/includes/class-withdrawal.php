@@ -201,6 +201,67 @@ final class Withdrawal {
 	/**
 	 * Proč u prodejce nejde odstoupit, nebo '' když jde.
 	 */
+	/**
+	 * Zboží od prodejce ještě neodešlo?
+	 *
+	 * Vytištěný štítek není odeslání. Když stav u Zásilkovny neznáme,
+	 * bereme to jako neodeslané: text prodejci počítá i s tím, že balík
+	 * mezitím podal, zatímco opačný omyl by ho nechal zbytečně posílat.
+	 */
+	public static function not_shipped( \WC_Order $order, int $vendor_id ): bool {
+		if ( $order->has_status( 'completed' ) ) {
+			return false;
+		}
+		if ( class_exists( \NKZMP\Dashboard\ManualShipment::class ) && \NKZMP\Dashboard\ManualShipment::record( $order, $vendor_id ) ) {
+			return false;
+		}
+		$meta    = defined( 'NKZMP_PACKETA_PACKETS_META' ) ? NKZMP_PACKETA_PACKETS_META : '_nkzmp_packeta_packets';
+		$packets = $order->get_meta( $meta );
+		$state   = is_array( $packets ) ? (string) ( $packets[ $vendor_id ]['state'] ?? '' ) : '';
+		return ! in_array( $state, [ 'dispatched', 'delivered', 'returned' ], true );
+	}
+
+	/** Vrací zákazník všechno zboží, které by prodejce posílal? */
+	public static function covers_all( \WC_Order $order, int $vendor_id ): bool {
+		$chosen = (array) ( self::record( $order, $vendor_id )['items'] ?? [] );
+		if ( ! $chosen ) {
+			return false;
+		}
+		foreach ( self::groups( $order )[ $vendor_id ] ?? [] as $id => $item ) {
+			if ( self::item_eligible( $item ) && ! isset( $chosen[ $id ] ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Nemá prodejce kvůli odstoupení už nic posílat? (vypíná odpočet
+	 * a připomínky odeslání). Odstoupení „vyřízené" bez vrácení peněz
+	 * znamená, že si to zákazník rozmyslel – pak se posílá normálně.
+	 */
+	public static function stops_shipping( \WC_Order $order, int $vendor_id ): bool {
+		$rec = self::record( $order, $vendor_id );
+		return $rec
+			&& ( ( $rec['status'] ?? 'open' ) !== 'resolved' || ! empty( $rec['refund_id'] ) )
+			&& self::covers_all( $order, $vendor_id )
+			&& self::not_shipped( $order, $vendor_id );
+	}
+
+	/** Postup pro správce u ještě neodeslaného zboží (e-mail i detail objednávky). */
+	private static function admin_hold_text( \WC_Order $order, int $vendor_id ): string {
+		return self::covers_all( $order, $vendor_id )
+			? __( 'Ověř to u prodejce, v objednávce klikni na „Zrušit zásilku" (pokud má štítek) a pak hned na „Vrátit peníze…".', 'nkz-mp-storefront' )
+			: __( 'Zákazník vrací jen část, zásilku proto neruš, prodejce pošle zbytek. Ověř to u něj a peníze za vrácené zboží vrať hned přes „Vrátit peníze…".', 'nkz-mp-storefront' );
+	}
+
+	/** Pokyn prodejci u ještě neodeslaného zboží. */
+	public static function vendor_hold_text( \WC_Order $order, int $vendor_id ): string {
+		return self::covers_all( $order, $vendor_id )
+			? __( 'Zboží prosím neposílej. Pokud jsi balík už podal, dej nám hned vědět.', 'nkz-mp-storefront' )
+			: __( 'Vrácené zboží prosím neposílej, zbytek objednávky pošli normálně. Pokud jsi balík už podal, dej nám hned vědět.', 'nkz-mp-storefront' );
+	}
+
 	private static function blocked_reason( \WC_Order $order, int $vendor_id, array $items ): string {
 		if ( ! $order->has_status( [ 'processing', 'on-hold', 'completed' ] ) ) {
 			return __( 'Objednávka není v takovém stavu, aby od ní šlo odstoupit.', 'nkz-mp-storefront' );
@@ -395,6 +456,16 @@ final class Withdrawal {
 	}
 
 	private function send_emails( \WC_Order $order, int $vendor_id, array $items, array $record ): void {
+		// Čerstvý stav od Zásilkovny – jinak o podání víme až po hodinovém cronu.
+		if ( class_exists( \NKZMP\Packeta\StatusSync::class ) && \NKZMP\Packeta\Settings::is_configured() && self::not_shipped( $order, $vendor_id ) ) {
+			try {
+				\NKZMP\Packeta\StatusSync::instance()->sync_order( $order );
+			} catch ( \Throwable $e ) {
+				error_log( '[NKZMP] withdrawal packet sync failed: ' . $e->getMessage() );
+			}
+		}
+		$hold = self::not_shipped( $order, $vendor_id );
+
 		$vendor_name  = get_the_title( $vendor_id ) ?: ( '#' . $vendor_id );
 		$vendor_email = (string) get_post_meta( $vendor_id, '_nkv_vendor_email', true );
 		$site         = (string) get_bloginfo( 'name' );
@@ -425,8 +496,9 @@ final class Withdrawal {
 		if ( is_email( $vendor_email ) ) {
 			$this->mail(
 				$vendor_email,
-				'email_withdrawal_vendor',
+				$hold ? 'email_withdrawal_vendor_hold' : 'email_withdrawal_vendor',
 				$common + [
+					'instructions' => self::vendor_hold_text( $order, $vendor_id ),
 					'name'       => $vendor_name,
 					'orders_url' => wc_get_account_endpoint_url( 'vendor-orders' ),
 				]
@@ -444,7 +516,12 @@ final class Withdrawal {
 		$this->mail(
 			$admin,
 			'email_withdrawal_admin',
-			$common + [ 'order_admin_url' => $order->get_edit_order_url() ]
+			$common + [
+				'order_admin_url' => $order->get_edit_order_url(),
+				'next_step'       => $hold
+					? __( 'Zboží podle všeho ještě neodešlo.', 'nkz-mp-storefront' ) . ' ' . self::admin_hold_text( $order, $vendor_id )
+					: __( 'Až prodejce potvrdí, že zboží dorazilo zpět, klikni v objednávce na „Vrátit peníze…".', 'nkz-mp-storefront' ),
+			]
 		);
 	}
 
@@ -718,7 +795,9 @@ final class Withdrawal {
 		if ( ! is_array( $all ) || ! $all ) {
 			return;
 		}
-		$groups = self::groups( $order );
+		$groups   = self::groups( $order );
+		$any_hold = false;
+		$any_back = false;
 		echo '<div style="clear:both;margin-top:12px;padding:10px 12px;border-left:4px solid #b32d2e;background:#fcf0f1;">';
 		echo '<p style="margin:0 0 6px;"><strong>' . esc_html__( 'Odstoupení od smlouvy', 'nkz-mp-storefront' ) . '</strong></p>';
 		foreach ( $all as $vendor_id => $rec ) {
@@ -738,6 +817,14 @@ final class Withdrawal {
 				echo '<p style="margin:0 0 6px;color:#666;">' . esc_html__( 'Důvod:', 'nkz-mp-storefront' ) . ' ' . esc_html( (string) $rec['reason'] ) . '</p>';
 			}
 			if ( ! $resolved ) {
+				if ( self::not_shipped( $order, (int) $vendor_id ) ) {
+					$any_hold = true;
+					echo '<p style="margin:0 0 6px;"><strong>' . esc_html__( 'Zboží podle všeho ještě neodešlo.', 'nkz-mp-storefront' ) . '</strong> '
+						. esc_html( self::admin_hold_text( $order, (int) $vendor_id ) )
+						. '</p>';
+				} else {
+					$any_back = true;
+				}
 				printf(
 					'<p style="margin:0 0 8px;"><a class="button button-small button-primary" href="%s">%s</a> ',
 					esc_url( WithdrawalRefund::url( $order, (int) $vendor_id ) ),
@@ -756,7 +843,7 @@ final class Withdrawal {
 				);
 			}
 		}
-		echo '<p style="margin:6px 0 0;color:#666;font-size:12px;">' . esc_html__( 'Výplata prodejci je pozastavená. Až zboží dorazí zpět, klikni na „Vrátit peníze" – refundace, dobropis i vrácení poukazu se udělají naráz. „Označit jako vyřízené" použij, když se vrácení nekoná (zákazník si to rozmyslel) – výplatu prodejci pak uvolni tlačítkem „Uvolnit teď" v boxu Stripe.', 'nkz-mp-storefront' ) . '</p>';
+		echo '<p style="margin:6px 0 0;color:#666;font-size:12px;">' . esc_html__( 'Výplata prodejci je pozastavená.', 'nkz-mp-storefront' ) . ( $any_back || ! $any_hold ? ' ' . esc_html__( 'Peníze vrať, až zboží dorazí zpět.', 'nkz-mp-storefront' ) : '' ) . ' ' . esc_html__( 'Tlačítkem „Vrátit peníze…" se refundace, dobropis i vrácení poukazu udělají naráz. „Označit jako vyřízené" použij, když se vrácení nekoná (zákazník si to rozmyslel) – výplatu prodejci pak uvolni tlačítkem „Uvolnit teď" v boxu Stripe.', 'nkz-mp-storefront' ) . '</p>';
 		echo '</div>';
 	}
 

@@ -635,10 +635,14 @@ final class EmailSettings {
 					  'hint'  => __( 'Posílá se prodejci, jehož zboží zákazník vrací. Výplata za tuto objednávku je pozastavená, dokud se vrácení nevyřeší.', 'nkz-marketplace' ),
 					  'subject' => 'email_withdrawal_vendor_subject', 'body' => 'email_withdrawal_vendor_body',
 					  'placeholders' => [ 'name', 'order_number', 'customer_name', 'customer_email', 'items', 'submitted_at', 'reason', 'orders_url', 'site_name' ] ],
+					[ 'label' => __( 'Prodejce: odstoupení, zboží ještě neodešlo', 'nkz-marketplace' ),
+					  'hint'  => __( 'Posílá se místo předchozího, když prodejce balík ještě nepodal. {instructions} = „neposílej“, u částečného vrácení i pokyn poslat zbytek.', 'nkz-marketplace' ),
+					  'subject' => 'email_withdrawal_vendor_hold_subject', 'body' => 'email_withdrawal_vendor_hold_body',
+					  'placeholders' => [ 'name', 'order_number', 'customer_name', 'customer_email', 'items', 'submitted_at', 'reason', 'instructions', 'orders_url', 'site_name' ] ],
 					[ 'label' => __( 'Admin: nové odstoupení od smlouvy', 'nkz-marketplace' ),
 					  'hint'  => __( 'Kopie pro provozovatele s odkazem na objednávku.', 'nkz-marketplace' ),
 					  'subject' => 'email_withdrawal_admin_subject', 'body' => 'email_withdrawal_admin_body',
-					  'placeholders' => [ 'order_number', 'vendor_name', 'customer_name', 'customer_email', 'items', 'submitted_at', 'reason', 'order_admin_url', 'site_name' ] ],
+					  'placeholders' => [ 'order_number', 'vendor_name', 'customer_name', 'customer_email', 'items', 'submitted_at', 'reason', 'next_step', 'order_admin_url', 'site_name' ] ],
 				],
 			],
 			[
@@ -840,6 +844,18 @@ final class EmailSettings {
 "Přehled objednávek:\n{orders_url}\n\n" .
 "Tým {site_name}",
 
+			'email_withdrawal_vendor_hold_subject' => 'Neposílej: zákazník odstoupil od smlouvy — objednávka #{order_number}',
+			'email_withdrawal_vendor_hold_body'    =>
+"Ahoj {name},\n\n" .
+"zákazník {customer_name} odstoupil od smlouvy u objednávky #{order_number}.\n\n" .
+"{instructions}\n\n" .
+"Vrací:\n{items}\n\n" .
+"Důvod (nepovinný): {reason}\n" .
+"Datum a čas: {submitted_at}\n\n" .
+"Peníze zákazníkovi vrátíme my. Výplata za tuto objednávku je zatím pozastavená.\n\n" .
+"Přehled objednávek:\n{orders_url}\n\n" .
+"Tým {site_name}",
+
 			'email_withdrawal_admin_subject' => '[{site_name}] Odstoupení od smlouvy — #{order_number} ({vendor_name})',
 			'email_withdrawal_admin_body'    =>
 "Zákazník odstoupil od smlouvy.\n\n" .
@@ -849,7 +865,7 @@ final class EmailSettings {
 "Kdy: {submitted_at}\n\n" .
 "Vrací:\n{items}\n\n" .
 "Důvod: {reason}\n\n" .
-"Výplata prodejci je pozastavená. Peníze zákazníkovi vrať přes Refundovat v objednávce, až prodejce potvrdí, že zboží dorazilo.\n\n" .
+"Výplata prodejci je pozastavená. {next_step}\n\n" .
 "{order_admin_url}\n",
 
 			// === Provoz ===
