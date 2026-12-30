@@ -46,11 +46,18 @@ get_header();
 		<?php else : ?>
 			<div class="nkzmp-vendor-products">
 				<?php foreach ( $products['items'] as $p_post ) : setup_postdata( $p_post ); $product = wc_get_product( $p_post->ID ); if ( ! $product ) { continue; } ?>
-					<a class="nkzmp-vendor-product" href="<?php echo esc_url( get_permalink( $product->get_id() ) ); ?>">
-						<?php echo $product->get_image( 'medium' ); // phpcs:ignore ?>
-						<h3><?php echo esc_html( $product->get_name() ); ?></h3>
-						<div class="price"><?php echo wp_kses_post( $product->get_price_html() ); ?></div>
-					</a>
+					<div class="nkzmp-vendor-product-wrap">
+						<a class="nkzmp-vendor-product" href="<?php echo esc_url( get_permalink( $product->get_id() ) ); ?>">
+							<?php echo $product->get_image( 'medium' ); // phpcs:ignore ?>
+							<h3><?php echo esc_html( $product->get_name() ); ?></h3>
+							<div class="price"><?php echo wp_kses_post( $product->get_price_html() ); ?></div>
+						</a>
+						<?php
+						if ( class_exists( \NKZMP\Storefront\Favorites::class ) ) {
+							echo \NKZMP\Storefront\Favorites::button( (int) $product->get_id() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+						}
+						?>
+					</div>
 				<?php endforeach; wp_reset_postdata(); ?>
 			</div>
 

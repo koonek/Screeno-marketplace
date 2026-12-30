@@ -70,6 +70,19 @@ final class SearchBoost {
 			'nkzmp_search_raw' => true, // ať se na tenhle dotaz nepověsí znovu SearchBoost
 		] );
 		$fq = self::fold( $q );
+		// Dárkový poukaz i pro „voucher", „dárek", „gift"… (v názvu je jen
+		// „Dárkový poukaz", takže by ho hledání jinými slovy nenašlo).
+		if ( preg_match( '/vouch|poukaz|darek|darec|darky|darkov|gift|dar$/', $fq ) && class_exists( Voucher::class ) ) {
+			$ids = array_merge( get_posts( [
+				'post_type'      => 'product',
+				'post_status'    => 'publish',
+				'fields'         => 'ids',
+				'posts_per_page' => 5,
+				'no_found_rows'  => true,
+				'meta_key'       => Voucher::PRODUCT_META, // phpcs:ignore WordPress.DB.SlowDBQuery
+				'meta_value'     => 'yes', // phpcs:ignore WordPress.DB.SlowDBQuery
+			] ), $ids );
+		}
 		if ( mb_strlen( $fq ) >= 3 ) {
 			// Značky.
 			$vendor_ids = [];

@@ -78,7 +78,7 @@ final class AdminOverview {
 								<td><a href="<?php echo esc_url( get_edit_post_link( $r['id'] ) ); ?>"><?php echo esc_html( $r['name'] ); ?></a></td>
 								<td><code><?php echo esc_html( $r['vendor_status'] ?: '—' ); ?></code></td>
 								<td><span class="nkzmp-bill-pill nkzmp-bill-pill--<?php echo esc_attr( $r['billing'] ); ?>"><?php echo esc_html( $r['billing_label'] ); ?></span></td>
-								<td><?php echo esc_html( $r['amount'] . ' ' . $cur ); ?></td>
+								<td><?php echo esc_html( $r['amount'] . ' ' . $cur . ( ! empty( $r['yearly'] ) ? ' / rok' : '' ) ); ?></td>
 							</tr>
 						<?php endforeach; ?>
 					</tbody>
@@ -132,10 +132,11 @@ final class AdminOverview {
 			}
 
 			$billing = (string) get_post_meta( $id, NKZMP_BILLING_STATUS_META, true ) ?: 'none';
-			$amount  = Settings::amount_for_vendor( $id );
+			$yearly  = in_array( $billing, [ 'active', 'past_due' ], true ) && get_post_meta( $id, Checkout::INTERVAL_META, true ) === 'year';
+			$amount  = $yearly ? Settings::year_amount_for_vendor( $id ) : Settings::amount_for_vendor( $id );
 
 			switch ( $billing ) {
-				case 'active':   $active++;   $mrr += $amount; break;
+				case 'active':   $active++;   $mrr += $yearly ? (int) round( $amount / 12 ) : $amount; break;
 				case 'past_due': $past_due++; break;
 				case 'canceled': $canceled++; break;
 				default:         $none++; $billing = 'none'; break;
@@ -148,6 +149,7 @@ final class AdminOverview {
 				'billing'       => $billing,
 				'billing_label' => $this->billing_label( $billing ),
 				'amount'        => $amount,
+				'yearly'        => $yearly,
 			];
 		}
 

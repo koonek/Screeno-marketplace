@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: NKZ Marketplace – Vendor Billing
- * Description: Měsíční předplatné prodejců přes Stripe Billing (CZK, konfigurovatelná částka). Neplatící prodejce → suspended (produkty nedostupné). Závisí na core + Stripe adapteru.
- * Version: 0.10.1
+ * Description: Měsíční nebo roční předplatné prodejců přes Stripe Billing (CZK, konfigurovatelná částka). Neplatící prodejce → suspended (produkty nedostupné). Závisí na core + Stripe adapteru.
+ * Version: 0.11.0
  * Author: NKZ
  * Requires at least: 6.2
  * Requires PHP: 8.1
@@ -34,7 +34,7 @@ if ( defined( 'NKZMP_BILLING_VERSION' ) ) {
 	return;
 }
 
-define( 'NKZMP_BILLING_VERSION', '0.10.1' );
+define( 'NKZMP_BILLING_VERSION', '0.11.0' );
 define( 'NKZMP_BILLING_FILE', __FILE__ );
 define( 'NKZMP_BILLING_DIR', plugin_dir_path( __FILE__ ) );
 define( 'NKZMP_BILLING_URL', plugin_dir_url( __FILE__ ) );

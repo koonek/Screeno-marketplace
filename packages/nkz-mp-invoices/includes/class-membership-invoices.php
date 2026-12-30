@@ -85,7 +85,15 @@ final class MembershipInvoices {
 		$paid_at   = (int) ( $invoice['status_transitions']['paid_at'] ?? 0 ) ?: time();
 		// Období bereme z řádku faktury – u předplatného jsou period_start/end
 		// na samotné faktuře posunuté o jedno období zpět (zvyk Stripe).
-		$line0     = (array) ( $invoice['lines']['data'][0] ?? [] );
+		// Při přechodu z měsíčního na roční má faktura i řádek s odečtem
+		// nevyčerpané části měsíce (záporný) – období bereme z řádku
+		// s nejvyšší částkou, tj. z nového ročního předplatného.
+		$line0 = [];
+		foreach ( (array) ( $invoice['lines']['data'] ?? [] ) as $ln ) {
+			if ( is_array( $ln ) && ( ! $line0 || (int) ( $ln['amount'] ?? 0 ) > (int) ( $line0['amount'] ?? 0 ) ) ) {
+				$line0 = $ln;
+			}
+		}
 		$p_start   = (int) ( $line0['period']['start'] ?? $invoice['period_start'] ?? 0 );
 		$p_end     = (int) ( $line0['period']['end'] ?? $invoice['period_end'] ?? 0 );
 		$period    = ( $p_start && $p_end )

@@ -41,9 +41,11 @@ final class StripeApi {
 	/**
 	 * Najde nebo vytvoří recurring Price pro danou částku/měnu. Cache v option.
 	 */
-	public function ensure_price( int $amount_major, string $currency, string $product_name ): ?string {
+	public function ensure_price( int $amount_major, string $currency, string $product_name, string $interval = 'month' ): ?string {
 		$currency = strtolower( $currency );
-		$cache_key = sprintf( 'nkzmp_billing_price_%d_%s', $amount_major, $currency );
+		$interval = $interval === 'year' ? 'year' : 'month';
+		// Měsíční ceny mají původní klíč (už vytvořené ceny se znovu nezakládají).
+		$cache_key = sprintf( 'nkzmp_billing_price_%d_%s', $amount_major, $currency ) . ( $interval === 'year' ? '_year' : '' );
 		$cached    = get_option( $cache_key );
 		if ( $cached ) {
 			return (string) $cached;
@@ -52,7 +54,7 @@ final class StripeApi {
 		$res = $this->post( 'prices', [
 			'unit_amount'  => $amount_major * 100,
 			'currency'     => $currency,
-			'recurring'    => [ 'interval' => 'month' ],
+			'recurring'    => [ 'interval' => $interval ],
 			'product_data' => [ 'name' => $product_name ],
 		] );
 		if ( ! $res || empty( $res['id'] ) ) {
@@ -84,6 +86,22 @@ final class StripeApi {
 		return $this->post( 'billing_portal/sessions', [
 			'customer'   => $customer_id,
 			'return_url' => $return_url,
+		] );
+	}
+
+	/**
+	 * Přepne předplatné na jinou cenu (měsíční → roční). Stripe při změně
+	 * intervalu začne nové období hned, nevyčerpanou část měsíce odečte
+	 * a rozdíl strhne z uložené karty (always_invoice). Když platba neprojde,
+	 * nic se nezmění (error_if_incomplete) a Stripe vrátí chybu.
+	 */
+	public function switch_subscription_price( string $subscription_id, string $item_id, string $price_id, array $metadata = [] ): ?array {
+		return $this->post( 'subscriptions/' . $subscription_id, [
+			'items'              => [ [ 'id' => $item_id, 'price' => $price_id ] ],
+			'proration_behavior' => 'always_invoice',
+			'payment_behavior'   => 'error_if_incomplete',
+			'cancel_at_period_end' => 'false',
+			'metadata'           => $metadata,
 		] );
 	}
 

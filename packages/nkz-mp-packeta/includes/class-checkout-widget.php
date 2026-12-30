@@ -54,6 +54,9 @@ final class CheckoutWidget {
 			'ajaxUrl'  => admin_url( 'admin-ajax.php' ),
 			'nonce'    => wp_create_nonce( 'nkzmp_packeta' ),
 			'method'   => 'nkzmp_packeta',
+			// Země, kam Zásilkovna doručuje (výdejny ve widgetu).
+			'country'  => function_exists( 'WC' ) && WC()->countries ? strtolower( (string) WC()->countries->get_base_country() ) : 'cz',
+			'countries'=> implode( ',', array_map( 'strtolower', self::countries() ) ),
 			'i18n'     => [
 				'pick'     => __( 'Vybrat výdejní místo', 'nkz-mp-packeta' ),
 				'change'   => __( 'Změnit výdejní místo', 'nkz-mp-packeta' ),
@@ -61,6 +64,11 @@ final class CheckoutWidget {
 			],
 		] );
 		wp_enqueue_style( 'nkzmp-packeta', NKZMP_PACKETA_URL . 'assets/packeta.css', [], NKZMP_PACKETA_VERSION );
+	}
+
+	/** Země s výdejnami Zásilkovny, které nabízíme. @return string[] */
+	public static function countries(): array {
+		return array_values( array_filter( array_map( 'strtoupper', (array) apply_filters( 'nkzmp/v1/packeta/countries', [ 'CZ', 'SK' ] ) ) ) );
 	}
 
 	public function render_picker(): void {
@@ -80,6 +88,7 @@ final class CheckoutWidget {
 				</div>
 				<input type="hidden" name="nkzmp_packeta_point_id" id="nkzmp-packeta-point-id" value="<?php echo esc_attr( is_array( $point ) ? (string) ( $point['id'] ?? '' ) : '' ); ?>" />
 				<input type="hidden" name="nkzmp_packeta_point_name" id="nkzmp-packeta-point-name" value="<?php echo esc_attr( $name ); ?>" />
+				<input type="hidden" name="nkzmp_packeta_point_country" id="nkzmp-packeta-point-country" value="<?php echo esc_attr( is_array( $point ) ? (string) ( $point['country'] ?? '' ) : '' ); ?>" />
 			</td>
 		</tr>
 		<?php
@@ -91,8 +100,9 @@ final class CheckoutWidget {
 		parse_str( (string) $posted, $data );
 		if ( ! empty( $data['nkzmp_packeta_point_id'] ) && WC()->session ) {
 			WC()->session->set( 'nkzmp_packeta_point', [
-				'id'   => sanitize_text_field( (string) $data['nkzmp_packeta_point_id'] ),
-				'name' => sanitize_text_field( (string) ( $data['nkzmp_packeta_point_name'] ?? '' ) ),
+				'id'      => sanitize_text_field( (string) $data['nkzmp_packeta_point_id'] ),
+				'name'    => sanitize_text_field( (string) ( $data['nkzmp_packeta_point_name'] ?? '' ) ),
+				'country' => strtoupper( sanitize_text_field( (string) ( $data['nkzmp_packeta_point_country'] ?? '' ) ) ),
 			] );
 		}
 	}
@@ -101,8 +111,13 @@ final class CheckoutWidget {
 		check_ajax_referer( 'nkzmp_packeta', 'nonce' );
 		$id   = isset( $_POST['id'] ) ? sanitize_text_field( wp_unslash( $_POST['id'] ) ) : '';
 		$name = isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( $_POST['name'] ) ) : '';
-		if ( $id !== '' && WC()->session ) {
-			WC()->session->set( 'nkzmp_packeta_point', [ 'id' => $id, 'name' => $name ] );
+		$cc   = isset( $_POST['country'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_POST['country'] ) ) ) : '';
+		if ( WC()->session ) {
+			if ( $id !== '' ) {
+				WC()->session->set( 'nkzmp_packeta_point', [ 'id' => $id, 'name' => $name, 'country' => $cc ] );
+			} else {
+				WC()->session->set( 'nkzmp_packeta_point', null ); // změna země → výdejnu vybrat znovu
+			}
 		}
 		wp_send_json_success();
 	}
@@ -115,6 +130,14 @@ final class CheckoutWidget {
 		$id = isset( $_POST['nkzmp_packeta_point_id'] ) ? sanitize_text_field( wp_unslash( $_POST['nkzmp_packeta_point_id'] ) ) : '';
 		if ( $id === '' ) {
 			wc_add_notice( __( 'Vyber prosím výdejní místo Zásilkovny.', 'nkz-mp-packeta' ), 'error' );
+			return;
+		}
+		// Výdejna musí být ve stejné zemi jako doručovací adresa (jinak by
+		// se doprava spočítala pro jinou zemi, než kam balík reálně jede).
+		$point_cc = isset( $_POST['nkzmp_packeta_point_country'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_POST['nkzmp_packeta_point_country'] ) ) ) : '';
+		$dest_cc  = function_exists( 'WC' ) && WC()->customer ? strtoupper( (string) WC()->customer->get_shipping_country() ) : '';
+		if ( $point_cc !== '' && $dest_cc !== '' && $point_cc !== $dest_cc ) {
+			wc_add_notice( __( 'Vybraná výdejna Zásilkovny je v jiné zemi než doručovací adresa. Vyber prosím výdejnu znovu.', 'nkz-mp-packeta' ), 'error' );
 		}
 	}
 
@@ -133,6 +156,10 @@ final class CheckoutWidget {
 		if ( $id !== '' ) {
 			$order->update_meta_data( NKZMP_PACKETA_POINT_ID_META, $id );
 			$order->update_meta_data( NKZMP_PACKETA_POINT_NAME_META, $name );
+			$cc = isset( $_POST['nkzmp_packeta_point_country'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_POST['nkzmp_packeta_point_country'] ) ) ) : '';
+			if ( $cc !== '' ) {
+				$order->update_meta_data( '_nkzmp_packeta_point_country', $cc );
+			}
 		}
 	}
 

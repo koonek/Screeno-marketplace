@@ -35,6 +35,8 @@ final class Plugin {
 		Withdrawal::instance()->init();
 		WithdrawalRefund::instance()->init();
 		Voucher::instance()->init();
+		VoucherPrint::instance()->init();
+		ProductStats::instance()->init();
 		ShopFilters::instance()->init();
 		CategorySeed::instance()->init();
 		ShopEnhance::instance()->init();
@@ -42,9 +44,14 @@ final class Plugin {
 		AbandonedCart::instance()->init();
 		GiftGuide::instance()->init();
 		ShopDiscovery::instance()->init();
+		Redesign::instance()->init();
 		Shortcodes::instance()->init();
+		LatestProducts::instance()->init();
+		HiddenVendors::instance()->init();
 		ProductReadmore::instance()->init();
 		TextNormalize::instance()->init();
+		Currency::instance()->init();
+		Blog::instance()->init();
 
 		// Cache filtrů (cenové rozpětí, seznam prodejců) invalidovat při
 		// uložení/smazání produktu.

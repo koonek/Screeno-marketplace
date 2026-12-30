@@ -46,6 +46,87 @@ final class Documents {
 		return is_array( $docs ) ? $docs : [];
 	}
 
+	/**
+	 * Platné doklady pro zákazníka – bez dokladu nahrazeného opravou a bez
+	 * opravného dokladu, který ho ruší (ty jsou jen v evidenci a pro účetní).
+	 *
+	 * @return array<int,array>
+	 */
+	public static function active( \WC_Order $order ): array {
+		return array_values( array_filter( self::all( $order ), static fn( $d ) => empty( $d['replaced_by'] ) && empty( $d['storno_of'] ) ) );
+	}
+
+	/**
+	 * Oprava údajů prodávajícího na vystaveném dokladu (např. prodejce už
+	 * nemá IČO). Doklad se nepřepisuje – vystaví se opravný doklad, který
+	 * ho celý ruší (s původními údaji), a nový doklad s aktuálními údaji
+	 * prodejce. Peníze se nehýbou.
+	 *
+	 * @return array{ok:bool,msg:string,numbers?:string[]}
+	 */
+	public static function reissue_vendor_doc( \WC_Order $order, string $number ): array {
+		$docs = self::all( $order );
+		$idx  = null;
+		foreach ( $docs as $i => $d ) {
+			if ( ( $d['number'] ?? '' ) === $number ) {
+				$idx = $i;
+				break;
+			}
+		}
+		if ( $idx === null ) {
+			return [ 'ok' => false, 'msg' => __( 'Doklad nenalezen.', 'nkz-mp-invoices' ) ];
+		}
+		$old = $docs[ $idx ];
+		if ( ( $old['type'] ?? '' ) !== 'invoice' || ( $old['issuer_key'] ?? '' ) === 'platform' || ! empty( $old['replaced_by'] ) ) {
+			return [ 'ok' => false, 'msg' => __( 'Opravit jde jen platný doklad vystavený jménem prodejce.', 'nkz-mp-invoices' ) ];
+		}
+		$vid     = (int) $old['issuer_key'];
+		$current = VendorBilling::issuer( $vid );
+		$fields  = [ 'name', 'street', 'city', 'zip', 'country', 'ico', 'dic', 'vat_payer' ];
+		$changed = false;
+		foreach ( $fields as $f ) {
+			if ( (string) ( $current[ $f ] ?? '' ) !== (string) ( $old['issuer'][ $f ] ?? '' ) ) {
+				$changed = true;
+				break;
+			}
+		}
+		if ( ! $changed ) {
+			return [ 'ok' => false, 'msg' => __( 'Údaje prodejce jsou stejné jako na dokladu. Nejdřív je u prodejce oprav (např. „Nemá IČO" v Identifikaci prodejce), pak doklad oprav.', 'nkz-mp-invoices' ) ];
+		}
+
+		$now = time();
+		// 1) Opravný doklad – celý původní doklad se zápornými částkami,
+		//    s původními údaji prodávajícího (opravuje právě ten doklad).
+		$neg = [];
+		foreach ( (array) $old['lines'] as $l ) {
+			$neg[] = self::line( (string) $l['name'], -1 * abs( (float) $l['qty'] ), -1 * abs( (float) $l['total'] ), $l['rate'] );
+		}
+		$storno              = self::make_doc( 'credit', (string) $vid, $neg, (array) $old['buyer'], $order, $now, (int) $old['duzp'], (string) $old['currency'], (string) $old['number'] );
+		$storno['issuer']    = $old['issuer'];
+		$storno['storno_of'] = (string) $old['number'];
+
+		// 2) Nový doklad se stejnými položkami a aktuálními údaji prodejce.
+		$new = self::make_doc( 'invoice', (string) $vid, (array) $old['lines'], (array) $old['buyer'], $order, $now, (int) $old['duzp'], (string) $old['currency'] );
+		$new['replaces'] = (string) $old['number'];
+		$storno['replaced_with'] = $new['number'];
+
+		$docs[ $idx ]['replaced_by'] = $new['number'];
+		$docs[]                      = $storno;
+		$docs[]                      = $new;
+		$order->update_meta_data( self::META, $docs );
+		$order->save();
+		$order->add_order_note( sprintf(
+			/* translators: 1: původní doklad, 2: opravný doklad, 3: nový doklad */
+			__( 'Oprava údajů prodávajícího: doklad %1$s zrušen opravným dokladem %2$s a nahrazen dokladem %3$s.', 'nkz-mp-invoices' ),
+			$old['number'],
+			$storno['number'],
+			$new['number']
+		) );
+		do_action( 'nkzmp/v1/invoices/issued', $order, [ $new, $storno ] );
+		do_action( 'nkzmp/v1/invoices/reissued', $order, $old, $storno, $new );
+		return [ 'ok' => true, 'msg' => sprintf( /* translators: %s: nový doklad */ __( 'Vystaven nový doklad %s, zákazník i prodejce ho dostali e-mailem.', 'nkz-mp-invoices' ), $new['number'] ), 'numbers' => [ $storno['number'], $new['number'] ] ];
+	}
+
 	public function maybe_issue( $order_id ): void {
 		if ( ! Settings::enabled() ) {
 			return;

@@ -26,6 +26,42 @@ final class Assets {
 		// Když dvě @font-face pravidla popisují stejnou rodinu, platí to pozdější
 		// – jen tak dokážeme přebít Elementorův variabilní Fabio XM.
 		add_action( 'wp_enqueue_scripts', [ $this, 'enqueue' ], 999 );
+		// Rozbalovací košík v hlavičce (Elementor) na mobilu vyjížděl levou
+		// částí mimo obrazovku – ukotvíme ho k okrajům, pod ikonu košíku.
+		add_action( 'wp_head', [ $this, 'mini_cart_mobile_css' ], 20 );
+		add_action( 'wp_footer', [ $this, 'mini_cart_mobile_js' ], 20 );
+	}
+
+	public function mini_cart_mobile_css(): void {
+		if ( is_admin() ) {
+			return;
+		}
+		// Rozbalovací košík (všechny šířky): údaje o položce pod sebou místo
+		// dvou úzkých sloupců, název se zalamuje; podmínky poukazu jen
+		// v košíku a pokladně (v rozbalovacím košíku jen překážely).
+		echo '<style id="nkzmp-minicart">'
+			. 'html body .elementor-menu-cart__main .elementor-menu-cart__product-name{white-space:normal!important;overflow:visible!important;overflow-wrap:anywhere;min-width:0}'
+			. 'html body .elementor-menu-cart__main .elementor-menu-cart__product-name a{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}'
+			. 'html body .elementor-menu-cart__main dl.variation{display:block!important;margin:4px 0 0!important;font-size:13px;line-height:1.4}'
+			. 'html body .elementor-menu-cart__main dl.variation dt,html body .elementor-menu-cart__main dl.variation dd{display:inline!important;float:none!important;width:auto!important;margin:0!important;padding:0!important}'
+			. 'html body .elementor-menu-cart__main dl.variation dd p{display:inline;margin:0}'
+			. 'html body .elementor-menu-cart__main dl.variation dd::after{content:"";display:block}'
+			. 'html body .elementor-menu-cart__main dl.variation .variation-Podmnkypoukazu{display:none!important}'
+			. '</style>' . "\n";
+		echo '<style id="nkzmp-minicart-mobile">@media (max-width:767px){'
+			. 'html body .elementor-menu-cart__container{position:fixed!important;left:12px!important;right:12px!important;top:var(--nkzmp-mc-top,90px)!important;width:auto!important;max-width:none!important;z-index:9999!important}'
+			. 'html body .elementor-menu-cart__container .elementor-menu-cart__main{width:100%!important;max-width:100%!important;left:auto!important;right:auto!important;margin:0!important;box-sizing:border-box}'
+			// Částka vedle ikony košíku odsouvala na telefonu ikonu menu za okraj
+			// obrazovky. Počet kusů u ikony zůstává.
+			. '}@media (max-width:480px){html body .elementor-menu-cart__toggle .elementor-button-text{display:none!important}'
+			. '}</style>' . "\n";
+	}
+
+	public function mini_cart_mobile_js(): void {
+		if ( is_admin() ) {
+			return;
+		}
+		echo "<script>(function(){function s(){var t=document.querySelector('.elementor-menu-cart__toggle');if(!t)return;var b=t.getBoundingClientRect().bottom;document.documentElement.style.setProperty('--nkzmp-mc-top',Math.max(8,Math.round(b+8))+'px');}s();addEventListener('resize',s);addEventListener('scroll',s,{passive:true});document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('.elementor-menu-cart__toggle'))setTimeout(s,0);},true);if(window.jQuery){jQuery(document.body).on('added_to_cart wc_fragments_refreshed',s);}})();</script>\n";
 	}
 
 	public function enqueue(): void {
@@ -234,7 +270,7 @@ final class Assets {
 			. '.elementor-widget-woocommerce-product-meta a'
 			. '{font-family:' . $stack . ' !important;}';
 
-		return (string) apply_filters( 'nkzmp/v1/storefront/font_face_css', $css, $woff2, $family );
+		return (string) apply_filters( 'nkzmp/v1/storefront/font_face_css', $css, (string) ( $f['src'] ?? '' ), $family );
 	}
 
 	/** Vynutí WC styling – idempotentní. */

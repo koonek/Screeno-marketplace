@@ -84,7 +84,7 @@ final class ShipDeadline {
 	 * Skladové = standardních 5; na objednávku = hodnota z produktu.
 	 */
 	public static function product_days( int $product_id ): int {
-		$days = (int) get_post_meta( $product_id, self::PREORDER_META, true );
+		$days = self::stored_days( $product_id );
 		if ( $days > 0 ) {
 			$allowed = array_keys( self::preorder_options() );
 			// Neznámou hodnotu (změna nabídky) zaokrouhlíme na nejbližší vyšší.
@@ -104,7 +104,50 @@ final class ShipDeadline {
 
 	/** Je produkt „na objednávku"? */
 	public static function is_preorder( int $product_id ): bool {
-		return (int) get_post_meta( $product_id, self::PREORDER_META, true ) > 0;
+		return self::stored_days( $product_id ) > 0;
+	}
+
+	/**
+	 * Lhůta „na objednávku" z produktu (0 = skladová položka).
+	 *
+	 * Produkty nahrané před zavedením lhůty nemají meta uložené, ale mají
+	 * vypnuté hlídání skladu – formulář prodejce je proto ukazuje jako
+	 * „Vyrábím na objednávku" s výchozí lhůtou. Web je musí brát stejně,
+	 * jinak zákazník vidí „Skladem, do 5 dnů" (stalo se u nama studio).
+	 */
+	private static function stored_days( int $product_id ): int {
+		$days = (int) get_post_meta( $product_id, self::PREORDER_META, true );
+		if ( $days > 0 ) {
+			return $days;
+		}
+		return self::legacy_made_to_order( $product_id ) ? (int) array_key_first( self::preorder_options() ) : 0;
+	}
+
+	/** Starší produkt prodejce bez hlídání skladu = na objednávku. */
+	private static function legacy_made_to_order( int $product_id ): bool {
+		static $memo = [];
+		if ( isset( $memo[ $product_id ] ) ) {
+			return $memo[ $product_id ];
+		}
+		$vendor = (int) get_post_meta( $product_id, '_nkzmp_vendor_id', true ) ?: (int) get_post_meta( $product_id, '_nkv_vendor_id', true );
+		$result = false;
+		if ( $vendor > 0 && function_exists( 'wc_get_product' ) ) {
+			$product = wc_get_product( $product_id );
+			if ( $product instanceof \WC_Product && ! $product->get_manage_stock() && ! $product->is_virtual() && $product->is_in_stock() ) {
+				$result = true;
+				// Varianty s vlastním počtem kusů nejsou „na objednávku".
+				if ( $product->is_type( 'variable' ) ) {
+					foreach ( $product->get_children() as $cid ) {
+						$child = wc_get_product( $cid );
+						if ( $child && $child->get_manage_stock() === true ) {
+							$result = false;
+							break;
+						}
+					}
+				}
+			}
+		}
+		return $memo[ $product_id ] = (bool) apply_filters( 'nkzmp/v1/dashboard/legacy_made_to_order', $result, $product_id );
 	}
 
 	/** Čas zaplacení (fallback vytvoření), nebo 0. */
@@ -225,7 +268,8 @@ final class ShipDeadline {
 
 		return in_array(
 			$state,
-			[ \NKZMP\Packeta\ApiClient::STATE_DISPATCHED, \NKZMP\Packeta\ApiClient::STATE_DELIVERED ],
+			// Vrácená zásilka odeslaná byla – prodejce kvůli ní neupomínáme.
+			[ \NKZMP\Packeta\ApiClient::STATE_DISPATCHED, \NKZMP\Packeta\ApiClient::STATE_DELIVERED, \NKZMP\Packeta\ApiClient::STATE_RETURNED ],
 			true
 		);
 	}
@@ -273,6 +317,10 @@ final class ShipDeadline {
 					continue;
 				}
 				if ( self::is_vendor_dispatched( $order, $vid ) ) {
+					continue;
+				}
+				// Zákazník odstoupil od celé neodeslané zásilky → neupomínat.
+				if ( class_exists( \NKZMP\Storefront\Withdrawal::class ) && \NKZMP\Storefront\Withdrawal::stops_shipping( $order, $vid ) ) {
 					continue;
 				}
 				$rows[] = [ 'order' => $order, 'vendor_id' => $vid, 'deadline' => $deadline ];
@@ -348,6 +396,21 @@ final class ShipDeadline {
 	 * 2) Cron připomínky prodejci.
 	 * ------------------------------------------------------------------- */
 
+	/**
+	 * Poslat upomínku? Těsně před odesláním se u vytištěného štítku zeptáme
+	 * Zásilkovny – prodejce mohl balík podat od poslední kontroly.
+	 */
+	private function still_pending( \WC_Order $order, int $vendor_id ): bool {
+		if ( self::is_label_only( $order, $vendor_id ) && class_exists( \NKZMP\Packeta\StatusSync::class ) ) {
+			try {
+				\NKZMP\Packeta\StatusSync::instance()->sync_order( $order );
+			} catch ( \Throwable $e ) {
+				error_log( '[NKZMP] ship reminder sync failed: ' . $e->getMessage() );
+			}
+		}
+		return ! self::is_vendor_dispatched( $order, $vendor_id );
+	}
+
 	public function scan(): void {
 		$now  = time();
 		$rows = self::collect_pending();
@@ -358,14 +421,14 @@ final class ShipDeadline {
 
 			if ( $now >= $deadline ) {
 				$flag = self::OVERDUE_FLAG . $vid;
-				if ( ! $order->get_meta( $flag ) ) {
+				if ( ! $order->get_meta( $flag ) && $this->still_pending( $order, $vid ) ) {
 					$this->email_vendor( $order, $vid, 'overdue', $deadline );
 					$order->update_meta_data( $flag, time() );
 					$order->save();
 				}
 			} elseif ( $now >= $deadline - DAY_IN_SECONDS ) {
 				$flag = self::REMIND_FLAG . $vid;
-				if ( ! $order->get_meta( $flag ) ) {
+				if ( ! $order->get_meta( $flag ) && $this->still_pending( $order, $vid ) ) {
 					$this->email_vendor( $order, $vid, 'soon', $deadline );
 					$order->update_meta_data( $flag, time() );
 					$order->save();
@@ -410,7 +473,7 @@ final class ShipDeadline {
 				? sprintf( __( '⚠️ Objednávka #%1$s po termínu odeslání — %2$s', 'nkz-mp-vendor-dashboard' ), $num, $site )
 				: sprintf( __( '⏳ Připomínka: odešli objednávku #%1$s — %2$s', 'nkz-mp-vendor-dashboard' ), $num, $site );
 			$body = $mode === 'overdue'
-				? sprintf( __( "Ahoj %1\$s,\n\nobjednávka #%2\$s měla být odeslána do %3\$s, ale zatím pro ni nemáme štítek Zásilkovny.\n\nObjednávky: %4\$s", 'nkz-mp-vendor-dashboard' ), $vendor_name, $num, $deadline_str, $orders_url )
+				? sprintf( __( "Ahoj %1\$s,\n\nobjednávka #%2\$s měla být odeslána do %3\$s, ale zatím nevidíme, že by ji převzal dopravce.\n\nObjednávky: %4\$s", 'nkz-mp-vendor-dashboard' ), $vendor_name, $num, $deadline_str, $orders_url )
 				: sprintf( __( "Ahoj %1\$s,\n\npřipomínáme objednávku #%2\$s — lhůta na odeslání končí %3\$s.\n\nObjednávky: %4\$s", 'nkz-mp-vendor-dashboard' ), $vendor_name, $num, $deadline_str, $orders_url );
 		}
 		$subject = (string) apply_filters( 'nkzmp/v1/ship/vendor_subject', $subject, $mode, $order, $vendor_id );
@@ -437,7 +500,7 @@ final class ShipDeadline {
 			return;
 		}
 
-		echo '<p style="color:rgba(0,0,0,.6);">' . esc_html__( 'Objednávky, které měly být už odeslané (chybí štítek Zásilkovny). Řazeno od nejstaršího termínu.', 'nkz-mp-vendor-dashboard' ) . '</p>';
+		echo '<p style="color:rgba(0,0,0,.6);">' . esc_html__( 'Objednávky, které měly být už odeslané (Zásilkovna je zatím nepřevzala). Řazeno od nejstaršího termínu.', 'nkz-mp-vendor-dashboard' ) . '</p>';
 		echo '<table class="widefat striped"><thead><tr>';
 		echo '<th>' . esc_html__( 'Objednávka', 'nkz-mp-vendor-dashboard' ) . '</th>';
 		echo '<th>' . esc_html__( 'Prodejce', 'nkz-mp-vendor-dashboard' ) . '</th>';

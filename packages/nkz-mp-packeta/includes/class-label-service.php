@@ -111,6 +111,8 @@ final class LabelService {
 			'id'      => $result['id'],
 			'barcode' => $result['barcode'],
 			'created' => time(),
+			// Vytištěný štítek ještě není podaný balík.
+			'state'   => ApiClient::STATE_PENDING,
 		];
 
 		$all                 = $order->get_meta( NKZMP_PACKETA_PACKETS_META );

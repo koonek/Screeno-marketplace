@@ -34,18 +34,69 @@ final class EmailSettings {
 	public function init(): void {
 		add_action( 'admin_init', [ $this, 'register' ] );
 
-		// Odesílací adresa. Většina SMTP serverů (vč. českých hostingů) odmítne
-		// odeslat pod jinou adresou, než pod kterou je klient přihlášený –
-		// „use your login email address as mail from". Držíme ji proto na
-		// jednom místě a vnucujeme ji všem e-mailům (naše, WooCommerce, WP).
+		add_action( 'admin_init', [ $this, 'maybe_migrate_legacy' ], 11 );
+		add_action( 'admin_init', [ $this, 'maybe_send_test' ], 12 );
+		add_filter( 'nkzmp/v1/admin/settings/tabs', [ $this, 'register_tab' ] );
+	}
+
+	/**
+	 * Odesílací adresa pro VŠECHNY e-maily. Většina SMTP serverů (vč. českých
+	 * hostingů) odmítne odeslat pod jinou adresou, než pod kterou je klient
+	 * přihlášený – „use your login email address as mail from". Volá se
+	 * vždy (web, cron, admin), ne jen v administraci – jinak e-maily
+	 * z objednávek a připomínky košíku odcházely z adresy WooCommerce.
+	 */
+	public static function sender_filters(): void {
+		static $done = false;
+		if ( $done ) {
+			return;
+		}
+		$done = true;
 		add_filter( 'wp_mail_from', [ self::class, 'filter_from_email' ], 99 );
 		add_filter( 'wp_mail_from_name', [ self::class, 'filter_from_name' ], 99 );
 		add_filter( 'woocommerce_email_from_address', [ self::class, 'filter_from_email' ], 99 );
 		add_filter( 'woocommerce_email_from_name', [ self::class, 'filter_from_name' ], 99 );
 		add_filter( 'wp_mail', [ self::class, 'add_reply_to' ], 99 );
-		add_action( 'admin_init', [ $this, 'maybe_migrate_legacy' ], 11 );
-		add_action( 'admin_init', [ $this, 'maybe_send_test' ], 12 );
-		add_filter( 'nkzmp/v1/admin/settings/tabs', [ $this, 'register_tab' ] );
+		// Kontakt v textu e-mailů (WooCommerce: „…kontaktujte nás na {store_email}")
+		// = adresa pro odpovědi, ne technická SMTP adresa odesílatele.
+		add_filter( 'woocommerce_mail_content', [ self::class, 'contact_in_content' ], 99 );
+		add_filter( 'woocommerce_email_format_string', [ self::class, 'contact_in_content' ], 99, 2 );
+	}
+
+	/** Adresa pro odpovědi / kontakt (Reply-To), '' když není nastavená. */
+	public static function reply_to(): string {
+		$saved = (array) get_option( self::OPTION, [] );
+		$r     = trim( (string) ( $saved['sender_reply_to'] ?? '' ) );
+		return $r !== '' && is_email( $r ) ? $r : '';
+	}
+
+	/**
+	 * V obsahu e-mailu nahradí adresu odesílatele adresou pro odpovědi.
+	 * Zákazník tak v e-mailu objednávky vidí kontakt, který někdo čte
+	 * (info@), a ne technickou SMTP adresu (web@), do které nemá provozovatel
+	 * přístup.
+	 *
+	 * @param mixed $content
+	 * @return mixed
+	 */
+	public static function contact_in_content( $content, $email = null ) {
+		if ( ! is_string( $content ) || $content === '' ) {
+			return $content;
+		}
+		$reply = self::reply_to();
+		if ( $reply === '' ) {
+			return $content;
+		}
+		$from = array_unique( array_filter( [
+			self::from_email(),
+			(string) get_option( 'woocommerce_email_from_address', '' ),
+			// {store_email} = adresa odesílatele konkrétního e-mailu.
+			$email instanceof \WC_Email ? (string) $email->get_from_address() : '',
+		], static fn( $e ) => $e !== '' && is_email( $e ) && strcasecmp( $e, $reply ) !== 0 ) );
+		foreach ( $from as $f ) {
+			$content = str_ireplace( $f, $reply, $content );
+		}
+		return $content;
 	}
 
 	/** Adresa, ze které se reálně odesílá (musí sedět s přihlášením do SMTP). */
@@ -82,14 +133,39 @@ final class EmailSettings {
 		if ( $reply_to === '' || ! is_email( $reply_to ) ) {
 			return $args;
 		}
-		$headers = $args['headers'] ?? '';
-		$headers = is_array( $headers ) ? $headers : ( $headers !== '' ? [ $headers ] : [] );
-		foreach ( $headers as $h ) {
-			if ( stripos( (string) $h, 'reply-to:' ) === 0 ) {
-				return $args; // někdo už Reply-To nastavil, nepřepisujeme
+		// WooCommerce posílá hlavičky jako jeden víceřádkový text a u e-mailů
+		// zákazníkům přidává „Reply-to" na adresu odesílatele (web@). Vedle
+		// naší hlavičky by pak byly dvě a pošta mohla odpovídat na web@.
+		$raw   = $args['headers'] ?? '';
+		$lines = [];
+		foreach ( is_array( $raw ) ? $raw : [ (string) $raw ] as $h ) {
+			foreach ( preg_split( '/\r\n|\r|\n/', (string) $h ) as $line ) {
+				if ( trim( $line ) !== '' ) {
+					$lines[] = $line;
+				}
 			}
 		}
-		$headers[]       = 'Reply-To: ' . $reply_to;
+		$sender  = array_filter( [ self::from_email(), (string) get_option( 'woocommerce_email_from_address', '' ) ] );
+		$headers = [];
+		$has     = false;
+		foreach ( $lines as $line ) {
+			if ( stripos( ltrim( $line ), 'reply-to:' ) === 0 ) {
+				$is_sender = false;
+				foreach ( $sender as $s ) {
+					if ( stripos( $line, $s ) !== false ) {
+						$is_sender = true;
+					}
+				}
+				if ( $is_sender ) {
+					continue; // technická adresa → nahradíme naší
+				}
+				$has = true; // jiný Reply-To (např. zákazník u e-mailu pro správce) necháme
+			}
+			$headers[] = $line;
+		}
+		if ( ! $has ) {
+			$headers[] = 'Reply-To: ' . $reply_to;
+		}
 		$args['headers'] = $headers;
 		return $args;
 	}
@@ -493,6 +569,9 @@ final class EmailSettings {
 					[ 'label' => __( 'Prodejce: úprava produktu přijata ke schválení', 'nkz-marketplace' ),
 					  'subject' => 'email_product_edit_vendor_subject', 'body' => 'email_product_edit_vendor_body',
 					  'placeholders' => [ 'name', 'name_vocative', 'product_name', 'dashboard_url', 'site_name' ] ],
+					[ 'label' => __( 'Prodejce: produkt schválen a je online', 'nkz-marketplace' ),
+					  'subject' => 'email_product_published_vendor_subject', 'body' => 'email_product_published_vendor_body',
+					  'placeholders' => [ 'name', 'name_vocative', 'product_name', 'product_url', 'dashboard_url', 'site_name' ] ],
 					[ 'label' => __( 'Admin: produkt ke schválení', 'nkz-marketplace' ),
 					  'subject' => 'email_product_admin_subject', 'body' => 'email_product_admin_body',
 					  'placeholders' => [ 'product_name', 'product_price', 'vendor_name', 'vendor_email', 'dashboard_url', 'edit_url', 'submit_kind', 'site_name' ] ],
@@ -523,7 +602,7 @@ final class EmailSettings {
 					  'subject' => 'email_ship_remind_subject', 'body' => 'email_ship_remind_body',
 					  'placeholders' => [ 'name', 'name_vocative', 'order_number', 'ship_deadline', 'ship_days', 'orders_url', 'site_name' ] ],
 					[ 'label' => __( 'Prodejce: po termínu odeslání', 'nkz-marketplace' ),
-					  'hint'  => __( 'Posílá se když lhůta uplynula a pro objednávku pořád není štítek Zásilkovny.', 'nkz-marketplace' ),
+					  'hint'  => __( 'Posílá se když lhůta uplynula a pro objednávku dopravce zásilku pořád nepřevzal (ani s vytištěným štítkem).', 'nkz-marketplace' ),
 					  'subject' => 'email_ship_overdue_subject', 'body' => 'email_ship_overdue_body',
 					  'placeholders' => [ 'name', 'name_vocative', 'order_number', 'ship_deadline', 'ship_days', 'orders_url', 'site_name' ] ],
 					[ 'label' => __( 'Zákazník: objednávka je u prodejce', 'nkz-marketplace' ),
@@ -556,10 +635,14 @@ final class EmailSettings {
 					  'hint'  => __( 'Posílá se prodejci, jehož zboží zákazník vrací. Výplata za tuto objednávku je pozastavená, dokud se vrácení nevyřeší.', 'nkz-marketplace' ),
 					  'subject' => 'email_withdrawal_vendor_subject', 'body' => 'email_withdrawal_vendor_body',
 					  'placeholders' => [ 'name', 'order_number', 'customer_name', 'customer_email', 'items', 'submitted_at', 'reason', 'orders_url', 'site_name' ] ],
+					[ 'label' => __( 'Prodejce: odstoupení, zboží ještě neodešlo', 'nkz-marketplace' ),
+					  'hint'  => __( 'Posílá se místo předchozího, když prodejce balík ještě nepodal. {instructions} = „neposílej“, u částečného vrácení i pokyn poslat zbytek.', 'nkz-marketplace' ),
+					  'subject' => 'email_withdrawal_vendor_hold_subject', 'body' => 'email_withdrawal_vendor_hold_body',
+					  'placeholders' => [ 'name', 'order_number', 'customer_name', 'customer_email', 'items', 'submitted_at', 'reason', 'instructions', 'orders_url', 'site_name' ] ],
 					[ 'label' => __( 'Admin: nové odstoupení od smlouvy', 'nkz-marketplace' ),
 					  'hint'  => __( 'Kopie pro provozovatele s odkazem na objednávku.', 'nkz-marketplace' ),
 					  'subject' => 'email_withdrawal_admin_subject', 'body' => 'email_withdrawal_admin_body',
-					  'placeholders' => [ 'order_number', 'vendor_name', 'customer_name', 'customer_email', 'items', 'submitted_at', 'reason', 'order_admin_url', 'site_name' ] ],
+					  'placeholders' => [ 'order_number', 'vendor_name', 'customer_name', 'customer_email', 'items', 'submitted_at', 'reason', 'next_step', 'order_admin_url', 'site_name' ] ],
 				],
 			],
 			[
@@ -650,6 +733,14 @@ final class EmailSettings {
 "Mezitím produkt visí v tvém panelu pod stavem „Čeká schválení\":\n{dashboard_url}\n\n" .
 "Tým {site_name}",
 
+			'email_product_published_vendor_subject' => 'Tvůj produkt je online — {site_name}',
+			'email_product_published_vendor_body'    =>
+"Ahoj {name},\n\n" .
+"produkt „{product_name}\" jsme schválili a už je v prodeji na {site_name}:\n{product_url}\n\n" .
+"Pošli odkaz kamarádům nebo ho sdílej na Instagramu – první objednávky přicházejí nejčastěji od lidí, kteří tě znají.\n\n" .
+"Svoje produkty spravuješ v panelu:\n{dashboard_url}\n\n" .
+"Tým {site_name}",
+
 			'email_product_admin_subject' => '[{site_name}] {submit_kind}: {product_name}',
 			'email_product_admin_body'    =>
 "Prodejce poslal produkt ke schválení.\n\n" .
@@ -691,8 +782,8 @@ final class EmailSettings {
 			'email_ship_overdue_subject' => '⚠️ Objednávka #{order_number} po termínu odeslání — {site_name}',
 			'email_ship_overdue_body'    =>
 "Ahoj {name},\n\n" .
-"objednávka #{order_number} měla být odeslána do {ship_deadline}, ale zatím pro ni nemáme štítek Zásilkovny.\n\n" .
-"Odešli ji prosím co nejdřív, ať kupující nečeká a výplata se ti nezdrží.\n\n" .
+"objednávka #{order_number} měla být odeslána do {ship_deadline}, ale zatím nevidíme, že by ji převzal dopravce.\n\n" .
+"Odešli ji prosím co nejdřív, ať kupující nečeká a výplata se ti nezdrží. Vytištěný štítek nestačí, balík je potřeba podat. Pokud jsi ho podal dnes, nemusíš nic dělat.\n\n" .
 "Objednávky:\n{orders_url}\n\n" .
 "Tým {site_name}",
 
@@ -753,6 +844,18 @@ final class EmailSettings {
 "Přehled objednávek:\n{orders_url}\n\n" .
 "Tým {site_name}",
 
+			'email_withdrawal_vendor_hold_subject' => 'Neposílej: zákazník odstoupil od smlouvy — objednávka #{order_number}',
+			'email_withdrawal_vendor_hold_body'    =>
+"Ahoj {name},\n\n" .
+"zákazník {customer_name} odstoupil od smlouvy u objednávky #{order_number}.\n\n" .
+"{instructions}\n\n" .
+"Vrací:\n{items}\n\n" .
+"Důvod (nepovinný): {reason}\n" .
+"Datum a čas: {submitted_at}\n\n" .
+"Peníze zákazníkovi vrátíme my. Výplata za tuto objednávku je zatím pozastavená.\n\n" .
+"Přehled objednávek:\n{orders_url}\n\n" .
+"Tým {site_name}",
+
 			'email_withdrawal_admin_subject' => '[{site_name}] Odstoupení od smlouvy — #{order_number} ({vendor_name})',
 			'email_withdrawal_admin_body'    =>
 "Zákazník odstoupil od smlouvy.\n\n" .
@@ -762,7 +865,7 @@ final class EmailSettings {
 "Kdy: {submitted_at}\n\n" .
 "Vrací:\n{items}\n\n" .
 "Důvod: {reason}\n\n" .
-"Výplata prodejci je pozastavená. Peníze zákazníkovi vrať přes Refundovat v objednávce, až prodejce potvrdí, že zboží dorazilo.\n\n" .
+"Výplata prodejci je pozastavená. {next_step}\n\n" .
 "{order_admin_url}\n",
 
 			// === Provoz ===

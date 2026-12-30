@@ -173,6 +173,7 @@ final class Vendors {
 		$fields = [
 			'_nkv_vendor_status'          => [ 'label' => __( 'Stav prodejce', 'nkz-woo-stripe-vendor-split' ), 'type' => 'select', 'options' => [ 'active' => __( 'aktivní', 'nkz-woo-stripe-vendor-split' ), 'inactive' => __( 'neaktivní', 'nkz-woo-stripe-vendor-split' ) ] ],
 			'_nkv_stripe_country'         => [ 'label' => __( 'Země Stripe účtu', 'nkz-woo-stripe-vendor-split' ), 'type' => 'select', 'options' => \NKVSVS\Onboarding_Controller::allowed_countries(), 'default' => 'CZ', 'help' => __( 'Nastav PŘED prvním onboardingem. Země je u Stripe účtu neměnná – po vytvoření účtu ji lze změnit jen přes „Odpojit Stripe účet" a nový onboarding.', 'nkz-woo-stripe-vendor-split' ) ],
+			'_nkzmp_price_currency'       => [ 'label' => __( 'Měna cen produktů', 'nkz-woo-stripe-vendor-split' ), 'type' => 'select', 'options' => [ 'auto' => __( 'automaticky (SK = €, jinak Kč)', 'nkz-woo-stripe-vendor-split' ), 'EUR' => __( 'eura – prodejce zadává ceny v €', 'nkz-woo-stripe-vendor-split' ), 'CZK' => __( 'koruny', 'nkz-woo-stripe-vendor-split' ) ], 'default' => 'auto', 'help' => __( 'V jaké měně prodejce zadává ceny produktů. Eurové ceny se na webu přepočítávají na Kč podle denního kurzu ČNB.', 'nkz-woo-stripe-vendor-split' ) ],
 			'_nkv_default_fee_percent'    => [ 'label' => __( 'Provize platformy (%)', 'nkz-woo-stripe-vendor-split' ), 'type' => 'number', 'step' => '0.01' ],
 			'_nkv_default_fee_fixed'      => [ 'label' => __( 'Fixní poplatek (v haléřích, volitelné)', 'nkz-woo-stripe-vendor-split' ), 'type' => 'number', 'step' => '1' ],
 			'_nkv_vendor_email'           => [ 'label' => __( 'Email prodejce', 'nkz-woo-stripe-vendor-split' ), 'type' => 'email' ],
@@ -516,6 +517,7 @@ final class Vendors {
 		$map = [
 			'_nkv_vendor_status'         => 'enum:active,inactive',
 			'_nkv_stripe_country'        => 'enum:' . implode( ',', array_keys( \NKVSVS\Onboarding_Controller::allowed_countries() ) ),
+			'_nkzmp_price_currency'      => 'enum:auto,EUR,CZK',
 			'_nkv_default_fee_percent'   => 'float',
 			'_nkv_default_fee_fixed'     => 'int',
 			'_nkv_vendor_email'          => 'email',

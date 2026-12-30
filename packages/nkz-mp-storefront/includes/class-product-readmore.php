@@ -71,6 +71,7 @@ final class ProductReadmore {
 		'.woocommerce-product-details__short-description',
 		'#tab-description',
 		'.woocommerce-Tabs-panel--description',
+		'.nkzmp-rd-desc__body',
 		'.wc-block-components-product-details'
 	];
 	function wrap(el){
