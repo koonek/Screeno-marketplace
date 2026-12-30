@@ -268,7 +268,8 @@ final class ShipDeadline {
 
 		return in_array(
 			$state,
-			[ \NKZMP\Packeta\ApiClient::STATE_DISPATCHED, \NKZMP\Packeta\ApiClient::STATE_DELIVERED ],
+			// Vrácená zásilka odeslaná byla – prodejce kvůli ní neupomínáme.
+			[ \NKZMP\Packeta\ApiClient::STATE_DISPATCHED, \NKZMP\Packeta\ApiClient::STATE_DELIVERED, \NKZMP\Packeta\ApiClient::STATE_RETURNED ],
 			true
 		);
 	}
@@ -395,6 +396,21 @@ final class ShipDeadline {
 	 * 2) Cron připomínky prodejci.
 	 * ------------------------------------------------------------------- */
 
+	/**
+	 * Poslat upomínku? Těsně před odesláním se u vytištěného štítku zeptáme
+	 * Zásilkovny – prodejce mohl balík podat od poslední kontroly.
+	 */
+	private function still_pending( \WC_Order $order, int $vendor_id ): bool {
+		if ( self::is_label_only( $order, $vendor_id ) && class_exists( \NKZMP\Packeta\StatusSync::class ) ) {
+			try {
+				\NKZMP\Packeta\StatusSync::instance()->sync_order( $order );
+			} catch ( \Throwable $e ) {
+				error_log( '[NKZMP] ship reminder sync failed: ' . $e->getMessage() );
+			}
+		}
+		return ! self::is_vendor_dispatched( $order, $vendor_id );
+	}
+
 	public function scan(): void {
 		$now  = time();
 		$rows = self::collect_pending();
@@ -405,14 +421,14 @@ final class ShipDeadline {
 
 			if ( $now >= $deadline ) {
 				$flag = self::OVERDUE_FLAG . $vid;
-				if ( ! $order->get_meta( $flag ) ) {
+				if ( ! $order->get_meta( $flag ) && $this->still_pending( $order, $vid ) ) {
 					$this->email_vendor( $order, $vid, 'overdue', $deadline );
 					$order->update_meta_data( $flag, time() );
 					$order->save();
 				}
 			} elseif ( $now >= $deadline - DAY_IN_SECONDS ) {
 				$flag = self::REMIND_FLAG . $vid;
-				if ( ! $order->get_meta( $flag ) ) {
+				if ( ! $order->get_meta( $flag ) && $this->still_pending( $order, $vid ) ) {
 					$this->email_vendor( $order, $vid, 'soon', $deadline );
 					$order->update_meta_data( $flag, time() );
 					$order->save();
@@ -457,7 +473,7 @@ final class ShipDeadline {
 				? sprintf( __( '⚠️ Objednávka #%1$s po termínu odeslání — %2$s', 'nkz-mp-vendor-dashboard' ), $num, $site )
 				: sprintf( __( '⏳ Připomínka: odešli objednávku #%1$s — %2$s', 'nkz-mp-vendor-dashboard' ), $num, $site );
 			$body = $mode === 'overdue'
-				? sprintf( __( "Ahoj %1\$s,\n\nobjednávka #%2\$s měla být odeslána do %3\$s, ale zatím pro ni nemáme štítek Zásilkovny.\n\nObjednávky: %4\$s", 'nkz-mp-vendor-dashboard' ), $vendor_name, $num, $deadline_str, $orders_url )
+				? sprintf( __( "Ahoj %1\$s,\n\nobjednávka #%2\$s měla být odeslána do %3\$s, ale zatím nevidíme, že by ji převzal dopravce.\n\nObjednávky: %4\$s", 'nkz-mp-vendor-dashboard' ), $vendor_name, $num, $deadline_str, $orders_url )
 				: sprintf( __( "Ahoj %1\$s,\n\npřipomínáme objednávku #%2\$s — lhůta na odeslání končí %3\$s.\n\nObjednávky: %4\$s", 'nkz-mp-vendor-dashboard' ), $vendor_name, $num, $deadline_str, $orders_url );
 		}
 		$subject = (string) apply_filters( 'nkzmp/v1/ship/vendor_subject', $subject, $mode, $order, $vendor_id );
@@ -484,7 +500,7 @@ final class ShipDeadline {
 			return;
 		}
 
-		echo '<p style="color:rgba(0,0,0,.6);">' . esc_html__( 'Objednávky, které měly být už odeslané (chybí štítek Zásilkovny). Řazeno od nejstaršího termínu.', 'nkz-mp-vendor-dashboard' ) . '</p>';
+		echo '<p style="color:rgba(0,0,0,.6);">' . esc_html__( 'Objednávky, které měly být už odeslané (Zásilkovna je zatím nepřevzala). Řazeno od nejstaršího termínu.', 'nkz-mp-vendor-dashboard' ) . '</p>';
 		echo '<table class="widefat striped"><thead><tr>';
 		echo '<th>' . esc_html__( 'Objednávka', 'nkz-mp-vendor-dashboard' ) . '</th>';
 		echo '<th>' . esc_html__( 'Prodejce', 'nkz-mp-vendor-dashboard' ) . '</th>';

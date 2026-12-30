@@ -246,6 +246,12 @@ final class StatusSync {
 				++$open;
 			}
 			if ( $now === $was ) {
+				// Starší štítky stav uložený neměly a tvářily se pak jako
+				// odeslané – doplnit ho, i když se nic nezměnilo.
+				if ( empty( $record['state'] ) ) {
+					$all[ $vendor_id ]['state'] = $now;
+					$dirty                      = true;
+				}
 				continue;
 			}
 

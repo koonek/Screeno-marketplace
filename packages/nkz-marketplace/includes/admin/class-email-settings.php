@@ -602,7 +602,7 @@ final class EmailSettings {
 					  'subject' => 'email_ship_remind_subject', 'body' => 'email_ship_remind_body',
 					  'placeholders' => [ 'name', 'name_vocative', 'order_number', 'ship_deadline', 'ship_days', 'orders_url', 'site_name' ] ],
 					[ 'label' => __( 'Prodejce: po termínu odeslání', 'nkz-marketplace' ),
-					  'hint'  => __( 'Posílá se když lhůta uplynula a pro objednávku pořád není štítek Zásilkovny.', 'nkz-marketplace' ),
+					  'hint'  => __( 'Posílá se když lhůta uplynula a pro objednávku dopravce zásilku pořád nepřevzal (ani s vytištěným štítkem).', 'nkz-marketplace' ),
 					  'subject' => 'email_ship_overdue_subject', 'body' => 'email_ship_overdue_body',
 					  'placeholders' => [ 'name', 'name_vocative', 'order_number', 'ship_deadline', 'ship_days', 'orders_url', 'site_name' ] ],
 					[ 'label' => __( 'Zákazník: objednávka je u prodejce', 'nkz-marketplace' ),
@@ -782,8 +782,8 @@ final class EmailSettings {
 			'email_ship_overdue_subject' => '⚠️ Objednávka #{order_number} po termínu odeslání — {site_name}',
 			'email_ship_overdue_body'    =>
 "Ahoj {name},\n\n" .
-"objednávka #{order_number} měla být odeslána do {ship_deadline}, ale zatím pro ni nemáme štítek Zásilkovny.\n\n" .
-"Odešli ji prosím co nejdřív, ať kupující nečeká a výplata se ti nezdrží.\n\n" .
+"objednávka #{order_number} měla být odeslána do {ship_deadline}, ale zatím nevidíme, že by ji převzal dopravce.\n\n" .
+"Odešli ji prosím co nejdřív, ať kupující nečeká a výplata se ti nezdrží. Vytištěný štítek nestačí, balík je potřeba podat. Pokud jsi ho podal dnes, nemusíš nic dělat.\n\n" .
 "Objednávky:\n{orders_url}\n\n" .
 "Tým {site_name}",
 
